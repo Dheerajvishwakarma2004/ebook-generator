@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
 import { estimateEarnings } from '@/lib/revenue'
-import { getUserTemplates, getUserProjects } from '@/lib/firestore'
+import { getUserTemplates, getUserProjects, deleteUserProject, getPendingSuggestionCounts, getUserDraft } from '@/lib/firestore'
 import { logOut } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import type { Template, UserProject } from '@/lib/types'
@@ -16,6 +16,9 @@ export default function DashboardPage() {
   const [templates, setTemplates] = useState<Template[]>([])
   const [projects, setProjects] = useState<UserProject[]>([])
   const [loading, setLoading] = useState(true)
+  const [pending, setPending] = useState<Record<string, number>>({})
+  const [hasDraft, setHasDraft] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [activeTab, setActiveTab] = useState<'projects' | 'templates'>('projects')
 
   useEffect(() => {
@@ -38,12 +41,16 @@ export default function DashboardPage() {
     const loadData = async () => {
       setLoading(true)
       try {
-        const [userTemplates, userProjects] = await Promise.all([
+        const [userTemplates, userProjects, counts, draft] = await Promise.all([
           getUserTemplates(firebaseUser.uid),
           getUserProjects(firebaseUser.uid),
+          getPendingSuggestionCounts(firebaseUser.uid),
+          getUserDraft(firebaseUser.uid),
         ])
         setTemplates(userTemplates)
-        setProjects(userProjects)
+        setProjects(userProjects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)))
+        setPending(counts)
+        setHasDraft(!!draft)
       } catch (error) {
         console.warn('Failed to load data (Firestore rules may not be deployed):', error)
       } finally {
@@ -54,6 +61,17 @@ export default function DashboardPage() {
     loadData()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the signed-in user or onboarding state changes
   }, [firebaseUser, authLoading, router, userProfile?.onboardingCompleted])
+
+  const handleDeleteProject = async (project: UserProject) => {
+    if (!window.confirm(`Delete "${project.title}"? This cannot be undone.`)) return
+    setDeleteError('')
+    try {
+      await deleteUserProject(project.id)
+      setProjects((list) => list.filter((p) => p.id !== project.id))
+    } catch {
+      setDeleteError('Could not delete the project. Please try again.')
+    }
+  }
 
   const handleLogout = async () => {
     try {
@@ -104,6 +122,9 @@ export default function DashboardPage() {
                   ${estimatedEarnings.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">est.</span>
                 </p>
               </div>
+              <Link href="/library" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+                Library
+              </Link>
               <Button
                 onClick={handleLogout}
                 variant="outline"
@@ -155,19 +176,29 @@ export default function DashboardPage() {
           <div>
             <div className="mb-6 flex items-center justify-between">
               <h2 className="text-xl font-bold text-foreground">My Projects</h2>
-              <Link href="/editor">
-                <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
-                  New Project
-                </Button>
-              </Link>
+              <div className="flex items-center gap-3">
+                {hasDraft && (
+                  <Link href="/editor?draft=1" className="text-sm font-medium text-accent hover:underline">
+                    Resume unsaved draft
+                  </Link>
+                )}
+                <Link href="/library">
+                  <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
+                    New Project
+                  </Button>
+                </Link>
+              </div>
             </div>
+            {deleteError && (
+              <p className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive" role="alert">{deleteError}</p>
+            )}
 
             {projects.length === 0 ? (
               <div className="rounded-lg border border-border bg-card p-12 text-center">
                 <p className="text-sm text-muted-foreground">
                   No projects yet. Start creating!
                 </p>
-                <Link href="/editor">
+                <Link href="/library">
                   <Button variant="outline" className="mt-4 bg-transparent">
                     Create Your First Project
                   </Button>
@@ -176,8 +207,8 @@ export default function DashboardPage() {
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {projects.map((project) => (
-                  <Link key={project.id} href={`/project/${project.id}`}>
-                    <div className="group rounded-lg border border-border bg-card p-4 transition-all hover:border-accent hover:shadow-lg">
+                  <div key={project.id} className="group rounded-lg border border-border bg-card p-4 transition-all hover:border-accent hover:shadow-lg">
+                    <Link href={`/editor?project=${project.id}`} className="block">
                       <h3 className="font-semibold text-foreground group-hover:text-accent">
                         {project.title}
                       </h3>
@@ -192,8 +223,16 @@ export default function DashboardPage() {
                           {project.status}
                         </span>
                       </div>
+                    </Link>
+                    <div className="mt-3 flex items-center justify-between text-xs">
+                      <Link href={`/editor?project=${project.id}`} className="font-medium text-accent hover:underline">
+                        Open
+                      </Link>
+                      <button onClick={() => handleDeleteProject(project)} className="text-muted-foreground hover:text-destructive">
+                        Delete
+                      </button>
                     </div>
-                  </Link>
+                  </div>
                 ))}
               </div>
             )}
@@ -224,9 +263,14 @@ export default function DashboardPage() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {templates.map((template) => (
                   <div key={template.id} className="group rounded-lg border border-border bg-card p-4 transition-all hover:border-accent hover:shadow-lg">
-                    <h3 className="font-semibold text-foreground">
-                      {template.name}
-                    </h3>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-semibold text-foreground">{template.name}</h3>
+                      {(pending[template.id] ?? 0) > 0 && (
+                        <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-foreground">
+                          {pending[template.id]} suggestion{pending[template.id] === 1 ? '' : 's'}
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {template.description}
                     </p>
@@ -246,9 +290,13 @@ export default function DashboardPage() {
                     </div>
                     {template.isPublished && (
                       <p className="mt-3 text-xs text-muted-foreground">
-                        {template.revenuePercentage}% revenue share
+                        {template.revenuePercentage}% revenue share, about $
+                        {estimateEarnings(template.usageCount, template.revenuePercentage).toFixed(2)} earned (estimate)
                       </p>
                     )}
+                    <Link href={`/template/${template.id}/edit`} className="mt-3 inline-block text-xs font-medium text-accent hover:underline">
+                      {template.isPublished ? 'Manage' : 'Edit and publish'}
+                    </Link>
                   </div>
                 ))}
               </div>

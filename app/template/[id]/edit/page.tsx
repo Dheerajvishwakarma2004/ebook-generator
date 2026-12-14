@@ -3,9 +3,20 @@
 import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
-import { getTemplate, publishTemplate, updateTemplate } from '@/lib/firestore'
+import Link from 'next/link'
+import {
+  getTemplate,
+  publishTemplate,
+  unpublishTemplate,
+  deleteTemplate,
+  updateTemplate,
+  getTemplateSuggestions,
+  resolveSuggestion,
+} from '@/lib/firestore'
+import { MAX_REVENUE_SHARE, REVENUE_ESTIMATE_LABEL, AD_REVENUE_PER_USE_USD, estimateEarnings } from '@/lib/revenue'
+import { sanitizePatch, describePatch } from '@/lib/suggestion-patch'
 import { Button } from '@/components/ui/button'
-import type { Template } from '@/lib/types'
+import type { Template, TemplateSuggestion } from '@/lib/types'
 
 export default function TemplateEditPage() {
   const router = useRouter()
@@ -21,6 +32,8 @@ export default function TemplateEditPage() {
   const [tagInput, setTagInput] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [suggestions, setSuggestions] = useState<TemplateSuggestion[]>([])
+  const [busyId, setBusyId] = useState<string | null>(null)
 
   useEffect(() => {
     // Wait for auth to resolve; otherwise a page refresh bounces signed-in users to /login
@@ -38,12 +51,14 @@ export default function TemplateEditPage() {
           return
         }
         if (tmpl.creatorId !== firebaseUser.uid) {
-          setError('You do not have permission to edit this template')
+          // Only the creator can edit or publish. Everyone else gets the read-only library page.
+          router.replace(`/library/${templateId}`)
           return
         }
         setTemplate(tmpl)
-        setRevenuePercentage(tmpl.revenuePercentage)
-        setTags(tmpl.tags)
+        setRevenuePercentage(Math.min(tmpl.revenuePercentage, MAX_REVENUE_SHARE))
+        setTags(tmpl.tags || [])
+        setSuggestions(await getTemplateSuggestions(templateId, firebaseUser.uid))
       } catch {
         setError('Failed to load template')
       } finally {
@@ -72,16 +87,60 @@ export default function TemplateEditPage() {
     setPublishing(true)
 
     try {
+      if (!Number.isFinite(revenuePercentage)) throw new Error('Enter a revenue share between 0 and ' + MAX_REVENUE_SHARE)
       await updateTemplate(templateId, { tags })
       await publishTemplate(templateId, revenuePercentage)
-      setSuccess('Template published successfully!')
+      setSuccess('Template published. It now appears in the library.')
       setTemplate({ ...template, isPublished: true, revenuePercentage, tags })
-      setTimeout(() => router.push('/dashboard'), 2000)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to publish'
       setError(message)
     } finally {
       setPublishing(false)
+    }
+  }
+
+  const handleUnpublish = async () => {
+    if (!template) return
+    setError('')
+    setSuccess('')
+    try {
+      await unpublishTemplate(templateId)
+      setTemplate({ ...template, isPublished: false })
+      setSuccess('Template unpublished. It is hidden from the library.')
+    } catch {
+      setError('Could not unpublish the template')
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!template || template.isPublished) return
+    if (!window.confirm('Delete this template permanently?')) return
+    try {
+      await deleteTemplate(templateId)
+      router.push('/dashboard')
+    } catch {
+      setError('Could not delete the template')
+    }
+  }
+
+  const handleResolve = async (s: TemplateSuggestion, approve: boolean) => {
+    if (!template) return
+    setError('')
+    setSuccess('')
+    setBusyId(s.id)
+    try {
+      await resolveSuggestion(template, s, approve)
+      const refreshed = await getTemplate(templateId)
+      if (refreshed) setTemplate(refreshed)
+      setSuggestions((list) =>
+        list.map((x) => (x.id === s.id ? { ...x, status: approve ? 'approved' : 'rejected', resolvedAt: Date.now() } : x))
+      )
+      setSuccess(approve ? 'Suggestion approved and applied.' : 'Suggestion rejected.')
+    } catch {
+      setError('Could not update the suggestion')
+    } finally {
+      setBusyId(null)
     }
   }
 
@@ -185,18 +244,77 @@ export default function TemplateEditPage() {
             </div>
           </div>
 
+          {/* Suggestions (creator only, this page redirects everyone else) */}
+          <div className="lg:col-span-2 lg:row-start-2 space-y-4 rounded-lg border border-border bg-card p-6">
+            <h2 className="text-lg font-semibold text-foreground">
+              Suggestions ({suggestions.filter((s) => s.status === 'pending').length} pending)
+            </h2>
+            {suggestions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Other users can suggest changes from the library page once this template is published.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {suggestions.map((s) => {
+                  const changes = describePatch(sanitizePatch(s.patch))
+                  return (
+                    <li key={s.id} className="rounded-lg border border-border p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">{s.title}</p>
+                          <p className="text-xs text-muted-foreground">by {s.suggestedByName || 'Anonymous'}</p>
+                        </div>
+                        <span className="rounded-full bg-foreground/10 px-2 py-0.5 text-xs capitalize">{s.status}</span>
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{s.description}</p>
+                      {s.changes && <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground">{s.changes}</p>}
+                      {changes.length > 0 && (
+                        <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">
+                          {changes.map((c) => (
+                            <li key={c}>{c}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {s.status === 'pending' && (
+                        <div className="mt-3 flex gap-2">
+                          <Button size="sm" disabled={busyId === s.id} onClick={() => handleResolve(s, true)}>
+                            {changes.length > 0 ? 'Approve and apply' : 'Approve'}
+                          </Button>
+                          <Button size="sm" variant="outline" className="bg-transparent" disabled={busyId === s.id} onClick={() => handleResolve(s, false)}>
+                            Reject
+                          </Button>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+
           {/* Publish Sidebar */}
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-1 lg:row-span-2 lg:row-start-1 lg:col-start-3">
             <div className="rounded-lg border border-border bg-card p-6 sticky top-6 space-y-4">
               <h2 className="text-lg font-semibold text-foreground">Publish Settings</h2>
 
               {template.isPublished ? (
+                <>
                 <div className="rounded-lg bg-green-500/10 p-4">
                   <p className="text-sm font-semibold text-green-700">Published</p>
                   <p className="text-xs text-green-600 mt-1">
-                    Your template is live and earning revenue!
+                    Your template is live in the library. Revenue share: {template.revenuePercentage}%.
                   </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Estimated earnings so far: ${estimateEarnings(template.usageCount, template.revenuePercentage).toFixed(2)} ({REVENUE_ESTIMATE_LABEL.toLowerCase()})
+                  </p>
+                  <Link href={`/library/${template.id}`} className="mt-2 block text-xs font-medium text-accent hover:underline">
+                    View in library
+                  </Link>
                 </div>
+                <Button onClick={handleUnpublish} variant="outline" className="w-full bg-transparent">
+                  Unpublish
+                </Button>
+                </>
               ) : (
                 <>
                   <div>
@@ -206,13 +324,15 @@ export default function TemplateEditPage() {
                     <input
                       type="number"
                       min="0"
-                      max="100"
-                      value={revenuePercentage}
-                      onChange={(e) => setRevenuePercentage(parseInt(e.target.value))}
+                      max={MAX_REVENUE_SHARE}
+                      value={Number.isFinite(revenuePercentage) ? revenuePercentage : ''}
+                      onChange={(e) => setRevenuePercentage(Math.min(MAX_REVENUE_SHARE, parseInt(e.target.value)))}
                       className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
                     />
                     <p className="text-xs text-muted-foreground mt-1">
-                      You&apos;ll earn {revenuePercentage}% from each template use
+                      Your share of the ad revenue attributed to each use, from 0 to {MAX_REVENUE_SHARE}% (platform cap).
+                      This is an estimate at about ${AD_REVENUE_PER_USE_USD.toFixed(2)} per use. Real ad payouts are not
+                      connected yet, so no money is paid out.
                     </p>
                   </div>
 
@@ -258,6 +378,12 @@ export default function TemplateEditPage() {
                     {publishing ? 'Publishing...' : 'Publish Template'}
                   </Button>
                 </>
+              )}
+
+              {!template.isPublished && (
+                <Button onClick={handleDelete} variant="outline" className="w-full bg-transparent text-destructive">
+                  Delete template
+                </Button>
               )}
 
               <Button
