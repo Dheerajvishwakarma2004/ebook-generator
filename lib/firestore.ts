@@ -415,3 +415,12 @@ export async function resolveSuggestion(
     throw error
   }
 }
+
+// Remove the auto-saved draft once its content lives in a project (non-throwing)
+export async function clearUserDraft(userId: string) {
+  try {
+    await deleteDoc(doc(db, 'userDrafts', userId))
+  } catch (error) {
+    console.warn('Clear draft failed:', error)
+  }
+}

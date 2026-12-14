@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { templates, type EBookTemplate } from '@/lib/templates'
@@ -19,12 +20,8 @@ export default function Home() {
     : templates.filter((t) => t.category === activeCategory)
 
   const handleSelectTemplate = (template: EBookTemplate) => {
-    if (!isAuthenticated) {
-      router.push('/login?redirect=/editor&template=' + encodeURIComponent(template.id))
-      return
-    }
-    sessionStorage.setItem('selected-template', JSON.stringify(template))
-    router.push(`/editor?template=${template.id}`)
+    const target = `/editor?template=${encodeURIComponent(template.id)}`
+    router.push(isAuthenticated ? target : `/login?redirect=${encodeURIComponent(target)}`)
   }
 
   return (
@@ -44,6 +41,9 @@ export default function Home() {
           </div>
 
           <nav className="flex items-center gap-3">
+            <Link href="/library" className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground">
+              Library
+            </Link>
             {loading ? (
               <div className="h-9 w-24 bg-foreground/10 rounded animate-pulse" />
             ) : isAuthenticated ? (
