@@ -1,0 +1,65 @@
+# Changelog
+
+## Unreleased: full overhaul
+
+### Tooling
+- Enabled strict TypeScript checks (removed `ignoreBuildErrors`), added ESLint 9 flat config, fixed lint errors, fixed a type error in `template-card.tsx`.
+- Added vitest and `pnpm test`.
+- Package renamed to `ebook-generator`.
+- `.gitignore` now ignores `*.tsbuildinfo`, `next-env.d.ts` and `.agents/`.
+
+### Configuration and secrets
+- Firebase config is read from `NEXT_PUBLIC_FIREBASE_*` only. Hard-coded values removed. Added `.env.local.example`.
+- A real API key that appeared in `BACKEND_SETUP_COMPLETE.md` was removed. If it was pushed earlier it remains in git history, so restrict or rotate it.
+- The app builds without Firebase variables (`isFirebaseConfigured`).
+
+### Review fixes
+- Library template preview validates fonts and accent colour before building CSS and renders in a sandboxed iframe; the rules reject unsafe `fonts` and `accentColor` on template create and update.
+- LaTeX reader escapes all regex metacharacters in environment names; the builder no longer crashes on a parse error.
+- Approving a suggestion patches the template and updates the suggestion in one batch. `reviewedSuggestionIds` was removed.
+- Fixed the revenue constants description in `docs/ARCHITECTURE.md`.
+
+### Features
+- Template library (`/library`, `/library/[id]`) with a "Use this template" flow that creates a project and records usage in one batch.
+- Template builder with three sources: visual, LaTeX subset, and premium document import (`.txt`, `.md`).
+- Chapter editing in the builder.
+- Publish, unpublish and delete from `/template/[id]/edit`, with revenue share capped at 70 percent (default 30) and an estimated earnings figure.
+- Editor loads projects (`?project=`), templates (`?template=`) and drafts (`?draft=1`), creates projects on first save, autosaves every 30 seconds.
+- Layout editor for cover title, subtitle, author and chapter headings, stored per project and applied by the compile API.
+- Suggestions with creator review. Approved style patches update the template and bump its version.
+- Dashboard: open and delete projects, resume draft, per-template estimates, pending suggestion badges, library link.
+- Compile API accepts an inline `style` and `positions`.
+- Premium rule for `source: 'ai'` templates in Firestore rules.
+- Firestore: indexes file and `firebase.json` added.
+
+### Bugs fixed
+1. Open redirect through `?redirect=` on login, signup and onboarding.
+2. Signup and Google sign-in ignored the redirect target.
+3. No onboarding gating for new users.
+4. `router.push` called during render in onboarding and the template builder.
+5. Template edit page sent signed-in users to `/login` on refresh and lost the return URL.
+6. Profile was null right after signup (race).
+7. Premium could be self-assigned through onboarding and `updateUserProfile`.
+8. User profiles (with email) were readable by everyone.
+9. Template usage was written to an unruled `templateUsage` collection and non-owners could not bump `usageCount`.
+10. Rules allowed anyone to create or update suggestions and usage logs, creators to set `usageCount`, and `userProjects` updates to change `userId`.
+11. Unpublished templates were readable by everyone.
+12. Builder produced an invalid Tailwind class (`from-#hex`).
+13. Editor read an unvalidated, stale template from `sessionStorage`.
+14. Compile API: no validation (500 on bad JSON), CRLF paragraphs not split, no size limits, no custom style. Fonts and colours are now sanitised against CSS injection.
+15. Dashboard showed a permanently zero earnings total. It now shows a labelled estimate.
+16. Non-null assertions on email in `lib/auth.ts`.
+17. `updateTemplate` and `updateUserProject` could send immutable fields.
+18. The home page lost the `template` parameter when redirecting to login.
+19. The editor autosave interval did not behave correctly (fixed to a 30 second autosave).
+20. Dashboard project links pointed to a non-existent `/project/{id}` route.
+
+### Data model
+- Removed `templateUsage` and `users/{uid}/projects`. Added `userProjects`, `userDrafts`, `templates/{id}/usage`, `templates/{id}/suggestions`.
+
+### Documentation
+- Added README, CONTRIBUTING, DOCS_VISIBILITY, and `docs/` (SETUP, ARCHITECTURE, FEATURES, API, SECURITY, CHANGELOG).
+- `FIREBASE_SETUP.md` became `docs/SETUP.md`, rewritten. `BACKEND_SETUP_COMPLETE.md` and `FIREBASE_IMPLEMENTATION.md` moved to `docs/internal/` and corrected.
+
+### Not done
+See the dropped list in [FEATURES.md](./FEATURES.md#dropped-or-limited-with-reasons).

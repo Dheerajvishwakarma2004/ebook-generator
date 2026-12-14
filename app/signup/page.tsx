@@ -3,7 +3,8 @@
 import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { signUp, signInWithGoogle, getAuthErrorMessage } from '@/lib/auth'
+import { signUp, signInWithGoogle, getAuthErrorMessage, getUserProfile } from '@/lib/auth'
+import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
 
 export default function SignUpPage() {
@@ -16,10 +17,15 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
 
+  // Read at click time (avoids needing a Suspense boundary for useSearchParams)
+  const onboardingUrl = () =>
+    `/onboarding${redirectQuery(resolveRedirect(new URLSearchParams(window.location.search)))}`
+
   const validate = (): string | null => {
     if (!displayName.trim()) return 'Please enter your name.'
     if (displayName.trim().length < 2) return 'Name must be at least 2 characters.'
     if (!email.trim()) return 'Please enter your email.'
+    if (!email.includes('@')) return 'Please enter a valid email address.'
     if (password.length < 6) return 'Password must be at least 6 characters.'
     if (password !== confirmPassword) return 'Passwords do not match.'
     return null
@@ -39,7 +45,7 @@ export default function SignUpPage() {
 
     try {
       await signUp(email, password, displayName.trim())
-      router.push('/onboarding')
+      router.push(onboardingUrl())
     } catch (err) {
       setError(getAuthErrorMessage(err))
     } finally {
@@ -52,8 +58,14 @@ export default function SignUpPage() {
     setGoogleLoading(true)
 
     try {
-      await signInWithGoogle()
-      router.push('/onboarding')
+      const user = await signInWithGoogle()
+      // Google "sign up" may be an existing account: only new profiles need onboarding
+      const profile = await getUserProfile(user.uid)
+      if (profile && profile.onboardingCompleted !== false) {
+        router.push(resolveRedirect(new URLSearchParams(window.location.search)))
+      } else {
+        router.push(onboardingUrl())
+      }
     } catch (err) {
       setError(getAuthErrorMessage(err))
     } finally {

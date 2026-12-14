@@ -1,17 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { templates } from "@/lib/templates";
-
-interface CompileRequest {
-  title: string;
-  author: string;
-  subtitle?: string;
-  templateId?: string;
-  chapters: Array<{
-    id: string;
-    title: string;
-    content: string;
-  }>;
-}
+import { validateCompileRequest, type CompileInput } from "@/lib/compile-validate";
 
 function esc(text: string): string {
   return text
@@ -24,7 +13,8 @@ function esc(text: string): string {
 
 function nl2p(text: string): string {
   return text
-    .split("\n\n")
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/)
     .map((block) => {
       const t = block.trim();
       if (!t) return "";
@@ -39,18 +29,75 @@ function nl2p(text: string): string {
    Standard trade-book trim size: 6 in x 9 in.
    ================================================================ */
 
-function getStyle(templateId?: string) {
-  const tpl = templates.find((t) => t.id === templateId);
+function getStyle(data: CompileInput) {
+  // A validated inline style (user templates) wins over built-in lookup.
+  if (data.style) {
+    return {
+      heading: data.style.fonts.heading,
+      body: data.style.fonts.body,
+      accent: data.style.accentColor,
+      style: data.style.coverStyle as string,
+    };
+  }
+  const tpl = templates.find((t) => t.id === data.templateId);
   return {
     heading: tpl?.fonts.heading ?? "Georgia, serif",
     body: tpl?.fonts.body ?? "Georgia, serif",
     accent: tpl?.accentColor ?? "#2563EB",
-    style: tpl?.coverStyle ?? "classic",
+    style: (tpl?.coverStyle ?? "classic") as string,
   };
 }
 
-function buildHtml(data: CompileRequest): string {
-  const s = getStyle(data.templateId);
+/* Builds CSS for user-adjusted element positions. All values are validated numbers
+   or enum members (see lib/compile-validate.ts), so nothing user-controlled is free text. */
+function positionCss(positions: CompileInput["positions"]): string {
+  if (!positions) return "";
+  const num = (n: number) => String(Math.round(n * 100) / 100);
+  const css: string[] = [];
+  const coverSelectors: Record<string, string> = {
+    title: ".cover h1",
+    subtitle: ".cover .subtitle",
+    author: ".cover .author-line",
+  };
+  for (const [key, selector] of Object.entries(coverSelectors)) {
+    const p = positions[key as keyof typeof positions];
+    if (!p) continue;
+    if (p.hidden) {
+      css.push(`${selector}{display:none}`);
+      continue;
+    }
+    const rules: string[] = [];
+    if (p.x !== undefined || p.y !== undefined) {
+      rules.push(
+        "position:absolute",
+        `left:${num(p.x ?? 50)}%`,
+        `top:${num(p.y ?? 50)}%`,
+        "transform:translate(-50%,-50%)",
+        "width:80%",
+        "text-align:center",
+        "margin:0"
+      );
+    }
+    if (p.fontSize !== undefined) rules.push(`font-size:${num(p.fontSize)}pt`);
+    if (rules.length) css.push(`${selector}{${rules.join(";")}}`);
+  }
+  const ch = positions["chapter-title"];
+  if (ch) {
+    if (ch.hidden) css.push(".ch-title{display:none}");
+    if (ch.align) {
+      css.push(`.chapter-opener{text-align:${ch.align}}`);
+      if (ch.align === "center") css.push(".ch-rule{margin-left:auto;margin-right:auto}");
+      if (ch.align === "right") css.push(".ch-rule{margin-left:auto}");
+    }
+    // y shifts every chapter heading down by a share of the 9in page height
+    if (ch.y !== undefined) css.push(`.chapter-opener{margin-top:${num(ch.y * 0.09)}in}`);
+    if (ch.fontSize !== undefined) css.push(`.ch-title{font-size:${num(ch.fontSize)}pt}`);
+  }
+  return css.join("\n");
+}
+
+function buildHtml(data: CompileInput): string {
+  const s = getStyle(data);
   const year = new Date().getFullYear();
 
   /* ---------- cover page per template style ---------- */
@@ -356,6 +403,10 @@ body{
   border-top:1px solid #eee;
   padding-top:0.4rem;
 }
+
+/* ===== USER POSITION OVERRIDES ===== */
+.cover-inner{position:relative}
+${positionCss(data.positions)}
 </style>
 </head>
 <body>
@@ -368,14 +419,23 @@ ${chapters}
 }
 
 export async function POST(request: NextRequest) {
+  let body: unknown;
   try {
-    const body: CompileRequest = await request.json();
-    const html = buildHtml(body);
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 });
+  }
+
+  const result = validateCompileRequest(body);
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: 400 });
+  }
+
+  try {
+    const html = buildHtml(result.data);
     return NextResponse.json({ html }, { status: 200 });
   } catch (error) {
     console.error("Compilation error:", error);
     return NextResponse.json({ error: "Compilation failed" }, { status: 500 });
   }
 }
-
-

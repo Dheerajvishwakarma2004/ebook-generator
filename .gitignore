@@ -11,3 +11,11 @@ node_modules/
 .env*.local
 .DS_Store
 .env
+
+# TypeScript / Next generated
+*.tsbuildinfo
+next-env.d.ts
+.env.local
+
+# Agent task state (internal, keep out of the public repo)
+.agents/

@@ -15,7 +15,7 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
   const [hovered, setHovered] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const [popoverSide, setPopoverSide] = useState<'right' | 'left'>('right')
-  const timerRef = useRef<ReturnType<typeof setTimeout>>()
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const handleMouseEnter = useCallback(() => {
     timerRef.current = setTimeout(() => {
