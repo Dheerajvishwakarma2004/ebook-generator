@@ -14,10 +14,12 @@ import {
   serverTimestamp,
   orderBy,
   limit,
+  collectionGroup,
 } from 'firebase/firestore'
 import { db } from './firebase'
-import type { Template, TemplateUsage, UserProject } from './types'
-import { estimateEarnings } from './revenue'
+import type { Template, TemplateSuggestion, TemplateUsage, UserProject } from './types'
+import { sanitizePatch, isEmptyPatch } from './suggestion-patch'
+import { estimateEarnings, MAX_REVENUE_SHARE } from './revenue'
 import type { EBook } from './templates'
 
 // ===== TEMPLATE OPERATIONS =====
@@ -99,8 +101,8 @@ export async function updateTemplate(templateId: string, updates: Partial<Templa
 
 // Publish template
 export async function publishTemplate(templateId: string, revenuePercentage: number) {
-  if (!Number.isFinite(revenuePercentage) || revenuePercentage < 0 || revenuePercentage > 100) {
-    throw new Error('Revenue percentage must be between 0 and 100')
+  if (!Number.isFinite(revenuePercentage) || revenuePercentage < 0 || revenuePercentage > MAX_REVENUE_SHARE) {
+    throw new Error(`Revenue share must be between 0 and ${MAX_REVENUE_SHARE}`)
   }
   try {
     const templateRef = doc(db, 'templates', templateId)
@@ -297,5 +299,119 @@ export async function getUserDraft(userId: string): Promise<EBook | null> {
   } catch (error) {
     console.error('Get draft error:', error)
     return null
+  }
+}
+
+// ===== SUGGESTIONS =====
+// Anyone except the creator may suggest changes to a published template. Only the
+// creator can approve or reject (see firestore.rules).
+
+export async function createSuggestion(
+  template: Pick<Template, 'id' | 'creatorId'>,
+  user: { uid: string; displayName?: string | null },
+  input: { title: string; description: string; changes: string; patch?: unknown }
+) {
+  if (template.creatorId === user.uid) throw new Error('You cannot suggest changes to your own template')
+  const title = input.title.trim()
+  const description = input.description.trim()
+  const changes = input.changes.trim()
+  if (!title || !description) throw new Error('Title and description are required')
+  if (title.length > 100 || description.length > 1000 || changes.length > 2000) {
+    throw new Error('Suggestion is too long')
+  }
+  const patch = sanitizePatch(input.patch)
+  try {
+    const ref = await addDoc(collection(db, 'templates', template.id, 'suggestions'), {
+      templateId: template.id,
+      suggestedBy: user.uid,
+      suggestedByName: user.displayName || 'Anonymous',
+      creatorId: template.creatorId,
+      title,
+      description,
+      changes,
+      ...(isEmptyPatch(patch) ? {} : { patch }),
+      status: 'pending',
+      createdAt: Date.now(),
+    })
+    return ref.id
+  } catch (error) {
+    console.error('Create suggestion error:', error)
+    throw error
+  }
+}
+
+// Suggestions on one of the creator's templates (creator only).
+export async function getTemplateSuggestions(templateId: string, creatorId: string) {
+  try {
+    const q = query(collection(db, 'templates', templateId, 'suggestions'), where('creatorId', '==', creatorId))
+    const snapshot = await getDocs(q)
+    return snapshot.docs
+      .map((d) => ({ ...d.data(), id: d.id } as TemplateSuggestion))
+      .sort((a, b) => b.createdAt - a.createdAt)
+  } catch (error) {
+    console.error('Get suggestions error:', error)
+    return []
+  }
+}
+
+// Suggestions the signed-in user made on a template.
+export async function getMySuggestions(templateId: string, userId: string) {
+  try {
+    const q = query(collection(db, 'templates', templateId, 'suggestions'), where('suggestedBy', '==', userId))
+    const snapshot = await getDocs(q)
+    return snapshot.docs
+      .map((d) => ({ ...d.data(), id: d.id } as TemplateSuggestion))
+      .sort((a, b) => b.createdAt - a.createdAt)
+  } catch (error) {
+    console.error('Get my suggestions error:', error)
+    return []
+  }
+}
+
+// Pending suggestion count per template id, for the creator dashboard badge.
+export async function getPendingSuggestionCounts(creatorId: string): Promise<Record<string, number>> {
+  try {
+    const q = query(collectionGroup(db, 'suggestions'), where('creatorId', '==', creatorId))
+    const snapshot = await getDocs(q)
+    const counts: Record<string, number> = {}
+    snapshot.docs.forEach((d) => {
+      const data = d.data() as TemplateSuggestion
+      if (data.status === 'pending') counts[data.templateId] = (counts[data.templateId] || 0) + 1
+    })
+    return counts
+  } catch (error) {
+    console.warn('Get pending suggestions failed:', error)
+    return {}
+  }
+}
+
+// Creator approves or rejects. On approval the template is patched FIRST (creator
+// update, allowed by the rules), then the suggestion is marked approved.
+export async function resolveSuggestion(
+  template: Template,
+  suggestion: TemplateSuggestion,
+  approve: boolean
+) {
+  if (suggestion.status !== 'pending') throw new Error('Suggestion was already resolved')
+  try {
+    if (approve) {
+      const patch = sanitizePatch(suggestion.patch)
+      if (!isEmptyPatch(patch)) {
+        const { fonts, ...rest } = patch
+        await updateTemplate(template.id, {
+          ...rest,
+          ...(fonts ? { fonts: { heading: fonts.heading ?? template.fonts.heading, body: fonts.body ?? template.fonts.body } } : {}),
+          version: (template.version || 1) + 1,
+          reviewedSuggestionIds: [...(template.reviewedSuggestionIds || []), suggestion.id],
+        })
+      }
+    }
+    await updateDoc(doc(db, 'templates', template.id, 'suggestions', suggestion.id), {
+      status: approve ? 'approved' : 'rejected',
+      resolvedAt: Date.now(),
+    })
+  } catch (error) {
+    console.error('Resolve suggestion error:', error)
+    throw error
   }
 }

@@ -15,3 +15,8 @@ export function estimateEarnings(usageCount: number, revenuePercentage: number):
   const pct = Math.min(100, Math.max(0, revenuePercentage || 0))
   return Math.round(uses * AD_REVENUE_PER_USE_USD * (pct / 100) * 100) / 100
 }
+
+// Highest share of the estimated ad revenue a creator can claim for a template.
+// Enforced in the UI, in publishTemplate and in firestore.rules (keep all three in sync).
+export const MAX_REVENUE_SHARE = 70
+export const DEFAULT_REVENUE_SHARE = 30

@@ -48,6 +48,54 @@ function getStyle(data: CompileInput) {
   };
 }
 
+/* Builds CSS for user-adjusted element positions. All values are validated numbers
+   or enum members (see lib/compile-validate.ts), so nothing user-controlled is free text. */
+function positionCss(positions: CompileInput["positions"]): string {
+  if (!positions) return "";
+  const num = (n: number) => String(Math.round(n * 100) / 100);
+  const css: string[] = [];
+  const coverSelectors: Record<string, string> = {
+    title: ".cover h1",
+    subtitle: ".cover .subtitle",
+    author: ".cover .author-line",
+  };
+  for (const [key, selector] of Object.entries(coverSelectors)) {
+    const p = positions[key as keyof typeof positions];
+    if (!p) continue;
+    if (p.hidden) {
+      css.push(`${selector}{display:none}`);
+      continue;
+    }
+    const rules: string[] = [];
+    if (p.x !== undefined || p.y !== undefined) {
+      rules.push(
+        "position:absolute",
+        `left:${num(p.x ?? 50)}%`,
+        `top:${num(p.y ?? 50)}%`,
+        "transform:translate(-50%,-50%)",
+        "width:80%",
+        "text-align:center",
+        "margin:0"
+      );
+    }
+    if (p.fontSize !== undefined) rules.push(`font-size:${num(p.fontSize)}pt`);
+    if (rules.length) css.push(`${selector}{${rules.join(";")}}`);
+  }
+  const ch = positions["chapter-title"];
+  if (ch) {
+    if (ch.hidden) css.push(".ch-title{display:none}");
+    if (ch.align) {
+      css.push(`.chapter-opener{text-align:${ch.align}}`);
+      if (ch.align === "center") css.push(".ch-rule{margin-left:auto;margin-right:auto}");
+      if (ch.align === "right") css.push(".ch-rule{margin-left:auto}");
+    }
+    // y shifts every chapter heading down by a share of the 9in page height
+    if (ch.y !== undefined) css.push(`.chapter-opener{margin-top:${num(ch.y * 0.09)}in}`);
+    if (ch.fontSize !== undefined) css.push(`.ch-title{font-size:${num(ch.fontSize)}pt}`);
+  }
+  return css.join("\n");
+}
+
 function buildHtml(data: CompileInput): string {
   const s = getStyle(data);
   const year = new Date().getFullYear();
@@ -355,6 +403,10 @@ body{
   border-top:1px solid #eee;
   padding-top:0.4rem;
 }
+
+/* ===== USER POSITION OVERRIDES ===== */
+.cover-inner{position:relative}
+${positionCss(data.positions)}
 </style>
 </head>
 <body>

@@ -27,12 +27,18 @@ export type TemplateSource = 'builder' | 'latex' | 'ai'
 
 // Position of one element on a page (units are percent of the page box, 0-100)
 export interface ElementPosition {
-  x: number
-  y: number
+  x?: number
+  y?: number
   width?: number
   fontSize?: number // pt
   hidden?: boolean
+  align?: 'left' | 'center' | 'right' // text alignment (used by 'chapter-title')
 }
+
+// Elements whose position can be customised (cover: title, subtitle, author;
+// chapter-title applies to every chapter heading: align plus y offset).
+export const POSITION_KEYS = ['title', 'subtitle', 'author', 'chapter-title'] as const
+export type PositionKey = (typeof POSITION_KEYS)[number]
 
 export interface Template {
   id: string
@@ -105,6 +111,9 @@ export interface TemplateSuggestion {
   title: string
   description: string
   changes: string
+  // Optional machine-applicable change (see lib/suggestion-patch.ts). Applied by the
+  // creator on approval after sanitising.
+  patch?: Record<string, unknown>
   status: 'pending' | 'approved' | 'rejected'
   createdAt: number
   resolvedAt?: number

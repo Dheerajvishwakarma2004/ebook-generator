@@ -15,6 +15,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Premium-only authoring: templates created from a dropped document ('ai' source)
+    // require a premium account. accountType is server-controlled (see users rules).
+    function isAllowedSource() {
+      return request.resource.data.get('source', 'builder') != 'ai'
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'premium';
+    }
+
     function isOwner(userId) {
       return isAuth() && request.auth.uid == userId;
     }
@@ -69,7 +76,8 @@ service cloud.firestore {
         && request.resource.data.usageCount == 0
         && request.resource.data.revenuePercentage is number
         && request.resource.data.revenuePercentage >= 0
-        && request.resource.data.revenuePercentage <= 100;
+        && request.resource.data.revenuePercentage <= 70
+        && isAllowedSource();
 
       // Creator edits: identity and usage counter are immutable.
       allow update: if isAuth()
@@ -78,7 +86,8 @@ service cloud.firestore {
         && request.resource.data.usageCount == resource.data.usageCount
         && request.resource.data.revenuePercentage is number
         && request.resource.data.revenuePercentage >= 0
-        && request.resource.data.revenuePercentage <= 100;
+        && request.resource.data.revenuePercentage <= 70
+        && isAllowedSource();
 
       // Usage counter: any signed-in user may bump usageCount by exactly 1 on a
       // published template, but only in the same batch that creates their usage log

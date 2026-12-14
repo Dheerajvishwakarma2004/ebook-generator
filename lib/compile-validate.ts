@@ -1,4 +1,5 @@
 // Validation and sanitising for the compile-ebook API payload.
+import { POSITION_KEYS } from './types'
 
 export const LIMITS = {
   title: 200,
@@ -19,12 +20,22 @@ export interface CustomStyle {
   coverStyle: CoverStyle
 }
 
+export interface PositionInput {
+  x?: number
+  y?: number
+  fontSize?: number
+  hidden?: boolean
+  align?: 'left' | 'center' | 'right'
+}
+export type Positions = Partial<Record<(typeof POSITION_KEYS)[number], PositionInput>>
+
 export interface CompileInput {
   title: string
   author: string
   subtitle: string
   templateId?: string
   style?: CustomStyle
+  positions?: Positions
   chapters: Array<{ id: string; title: string; content: string }>
 }
 
@@ -66,6 +77,43 @@ function parseStyle(v: unknown): CustomStyle | { error: string } {
   }
 }
 
+function parsePositions(v: unknown): Positions | { error: string } {
+  if (!isObject(v)) return { error: 'positions must be an object' }
+  const out: Positions = {}
+  for (const key of Object.keys(v)) {
+    if (!(POSITION_KEYS as readonly string[]).includes(key)) return { error: `positions.${key} is not a supported element` }
+    const p = v[key]
+    if (!isObject(p)) return { error: `positions.${key} must be an object` }
+    const pos: PositionInput = {}
+    for (const field of ['x', 'y'] as const) {
+      if (p[field] === undefined) continue
+      const n = p[field]
+      if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 100) {
+        return { error: `positions.${key}.${field} must be a number from 0 to 100` }
+      }
+      pos[field] = n
+    }
+    if (p.fontSize !== undefined) {
+      if (typeof p.fontSize !== 'number' || !Number.isFinite(p.fontSize) || p.fontSize < 6 || p.fontSize > 96) {
+        return { error: `positions.${key}.fontSize must be a number from 6 to 96` }
+      }
+      pos.fontSize = p.fontSize
+    }
+    if (p.hidden !== undefined) {
+      if (typeof p.hidden !== 'boolean') return { error: `positions.${key}.hidden must be a boolean` }
+      pos.hidden = p.hidden
+    }
+    if (p.align !== undefined) {
+      if (p.align !== 'left' && p.align !== 'center' && p.align !== 'right') {
+        return { error: `positions.${key}.align is invalid` }
+      }
+      pos.align = p.align
+    }
+    out[key as (typeof POSITION_KEYS)[number]] = pos
+  }
+  return out
+}
+
 export function validateCompileRequest(input: unknown): ValidationResult {
   if (!isObject(input)) return { ok: false, error: 'Body must be a JSON object' }
 
@@ -105,8 +153,15 @@ export function validateCompileRequest(input: unknown): ValidationResult {
     style = parsedStyle
   }
 
+  let positions: Positions | undefined
+  if (input.positions !== undefined && input.positions !== null) {
+    const parsedPositions = parsePositions(input.positions)
+    if ('error' in parsedPositions) return { ok: false, error: parsedPositions.error }
+    positions = parsedPositions
+  }
+
   return {
     ok: true,
-    data: { title, author, subtitle, templateId: templateId || undefined, style, chapters },
+    data: { title, author, subtitle, templateId: templateId || undefined, style, positions, chapters },
   }
 }
