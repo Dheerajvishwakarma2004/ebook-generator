@@ -36,6 +36,7 @@ Premium is a field on the user document that clients cannot write. The rules req
 - Rules have been reviewed but not tested with the Firebase emulator suite. Add rules unit tests before relying on them with real money.
 - `usageCount` is a client-assisted counter. A user can create throwaway projects to raise it, so it is unsuitable as a payout basis without server-side checks.
 - The compile API has no authentication or rate limiting. It validates and escapes all input and holds no secrets.
+- Template `fonts` and `accentColor` are format-checked in the rules and again before the library preview builds CSS. Preview iframes use `sandbox=""`.
 - The LaTeX reader strips file, shell and macro commands, escapes its HTML output and previews it in a sandboxed iframe. It never executes TeX.
 - Suggestion patches are sanitised and bounded before being applied. Free-text suggestions are never applied automatically.
 

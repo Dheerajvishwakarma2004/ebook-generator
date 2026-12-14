@@ -68,7 +68,6 @@ export interface Template {
   source?: TemplateSource // How the template was authored (default 'builder')
   // Default element layout (keys such as 'title', 'subtitle', 'author', 'chapter-title')
   elementPositions?: Record<string, ElementPosition>
-  reviewedSuggestionIds?: string[] // Approved suggestions merged by the creator
   lastUsageProjectId?: string // Internal: ties a usageCount increment to a usage log (rules)
   isPublished: boolean // Can others use it?
   usageCount: number // Track how many times it's been used

@@ -68,7 +68,15 @@ export default function TemplateBuilderPage() {
     { id: '2', title: 'Chapter 2', content: 'Lorem ipsum dolor sit amet...' },
   ])
 
-  const latexResult = useMemo(() => (source === 'latex' ? parseLatex(latexSource) : null), [source, latexSource])
+  const latexResult = useMemo(() => {
+    if (source !== 'latex') return null
+    try {
+      return parseLatex(latexSource)
+    } catch (err) {
+      console.error('LaTeX parse error:', err)
+      return null
+    }
+  }, [source, latexSource])
 
   useEffect(() => {
     if (!authLoading && !firebaseUser) router.replace('/login?redirect=/template-builder')

@@ -22,6 +22,14 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'premium';
     }
 
+    // Style fields are rendered into CSS by the library preview, so keep them to safe formats.
+    function validStyle() {
+      let d = request.resource.data;
+      return d.fonts.heading.matches('^[A-Za-z0-9 ,_-]{1,100}$')
+        && d.fonts.body.matches('^[A-Za-z0-9 ,_-]{1,100}$')
+        && d.accentColor.matches('^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$');
+    }
+
     function isOwner(userId) {
       return isAuth() && request.auth.uid == userId;
     }
@@ -77,6 +85,7 @@ service cloud.firestore {
         && request.resource.data.revenuePercentage is number
         && request.resource.data.revenuePercentage >= 0
         && request.resource.data.revenuePercentage <= 70
+        && validStyle()
         && isAllowedSource();
 
       // Creator edits: identity and usage counter are immutable.
@@ -87,6 +96,7 @@ service cloud.firestore {
         && request.resource.data.revenuePercentage is number
         && request.resource.data.revenuePercentage >= 0
         && request.resource.data.revenuePercentage <= 70
+        && validStyle()
         && isAllowedSource();
 
       // Usage counter: any signed-in user may bump usageCount by exactly 1 on a

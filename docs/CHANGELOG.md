@@ -13,6 +13,12 @@
 - A real API key that appeared in `BACKEND_SETUP_COMPLETE.md` was removed. If it was pushed earlier it remains in git history, so restrict or rotate it.
 - The app builds without Firebase variables (`isFirebaseConfigured`).
 
+### Review fixes
+- Library template preview validates fonts and accent colour before building CSS and renders in a sandboxed iframe; the rules reject unsafe `fonts` and `accentColor` on template create and update.
+- LaTeX reader escapes all regex metacharacters in environment names; the builder no longer crashes on a parse error.
+- Approving a suggestion patches the template and updates the suggestion in one batch. `reviewedSuggestionIds` was removed.
+- Fixed the revenue constants description in `docs/ARCHITECTURE.md`.
+
 ### Features
 - Template library (`/library`, `/library/[id]`) with a "Use this template" flow that creates a project and records usage in one batch.
 - Template builder with three sources: visual, LaTeX subset, and premium document import (`.txt`, `.md`).

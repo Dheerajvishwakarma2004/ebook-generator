@@ -61,3 +61,11 @@ describe('parseLatex', () => {
     expect(() => parseLatex('\\begin{itemize} \\item x')).not.toThrow()
   })
 })
+
+describe('malformed environment names', () => {
+  it('does not throw on regex metacharacters', () => {
+    for (const name of ['a(', 'a+', 'a|b', 'a[', 'a\\', '.*']) {
+      expect(() => parseLatex(`\\begin{${name}}x\\end{${name}}`)).not.toThrow()
+    }
+  })
+})

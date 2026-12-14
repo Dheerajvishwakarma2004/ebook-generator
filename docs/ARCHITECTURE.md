@@ -55,7 +55,7 @@ Indexes are in `firestore.indexes.json`. Rules are in `firestore.rules` and are 
 
 Using a community template runs one batched write: create the project, create the usage log, and increment `usageCount` by 1. The rules require all three together, so each project counts once and creators cannot change their own counter.
 
-The dashboard shows `usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100` (`lib/revenue.ts`, default 0.05 USD per use). It is labelled an estimate. There is no ad network and nothing is paid out. The creator share is capped at 70 percent (`MAX_REVENUE_SHARE`, default 30) in the UI, `publishTemplate`, and the rules.
+The dashboard shows `usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100` (`lib/revenue.ts`, default 0.05 USD per use). It is labelled an estimate. There is no ad network and nothing is paid out. The creator share is capped at 70 percent (`MAX_REVENUE_SHARE`; the default is 30, `DEFAULT_REVENUE_SHARE`) in the UI, `publishTemplate`, and the rules.
 
 ## Compile pipeline
 
@@ -92,7 +92,7 @@ Fonts and colours go into a `<style>` block, so they are restricted to a conserv
 
 ## Suggestions
 
-Non-creators send a suggestion (title, description, free-text changes, optional patch) to a published template. The creator sees pending ones on `/template/[id]/edit`. On approval, `lib/suggestion-patch.ts` sanitises the patch, which may change only name, description, accent colour, cover style, fonts and tags. It is applied with `updateTemplate` (version incremented, suggestion id appended to `reviewedSuggestionIds`), then the status is set. Free-text changes are advisory; the creator applies them by hand.
+Non-creators send a suggestion (title, description, free-text changes, optional patch) to a published template. The creator sees pending ones on `/template/[id]/edit`. On approval, `lib/suggestion-patch.ts` sanitises the patch, which may change only name, description, accent colour, cover style, fonts and tags. The template patch (version incremented) and the suggestion status change are committed in one `writeBatch`. Free-text changes are advisory; the creator applies them by hand.
 
 ## Tests
 

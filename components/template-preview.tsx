@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect } from 'react'
 import type { EBookTemplate } from '@/lib/templates'
+import { isValidColor, isValidFont } from '@/lib/compile-validate'
 
 function esc(t: string) {
   return t
@@ -13,9 +14,10 @@ function esc(t: string) {
 
 function buildPageHtml(tpl: EBookTemplate, pageIndex: number): string {
   const s = {
-    heading: tpl.fonts.heading,
-    body: tpl.fonts.body,
-    accent: tpl.accentColor,
+    // Templates come from other users, so style values are validated before they reach CSS.
+    heading: isValidFont(tpl.fonts?.heading) ? tpl.fonts.heading : 'Georgia, serif',
+    body: isValidFont(tpl.fonts?.body) ? tpl.fonts.body : 'Georgia, serif',
+    accent: isValidColor(tpl.accentColor) ? tpl.accentColor : '#111827',
   }
   const d = tpl.defaultContent
   const year = new Date().getFullYear()
@@ -209,6 +211,7 @@ export default function TemplatePreview({ template }: TemplatePreviewProps) {
       <div className="relative overflow-hidden rounded border border-border bg-[#e0e0e0]">
         <iframe
           srcDoc={html}
+          sandbox=""
           className="pointer-events-none mx-auto block h-[300px] w-[200px]"
           title={`${template.name} page ${currentPage + 1}`}
         />

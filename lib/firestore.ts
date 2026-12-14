@@ -385,8 +385,8 @@ export async function getPendingSuggestionCounts(creatorId: string): Promise<Rec
   }
 }
 
-// Creator approves or rejects. On approval the template is patched FIRST (creator
-// update, allowed by the rules), then the suggestion is marked approved.
+// Creator approves or rejects. On approval the template patch and the suggestion
+// status change are committed in one batch, so a failure cannot leave them out of sync.
 export async function resolveSuggestion(
   template: Template,
   suggestion: TemplateSuggestion,
@@ -394,22 +394,24 @@ export async function resolveSuggestion(
 ) {
   if (suggestion.status !== 'pending') throw new Error('Suggestion was already resolved')
   try {
+    const batch = writeBatch(db)
     if (approve) {
       const patch = sanitizePatch(suggestion.patch)
       if (!isEmptyPatch(patch)) {
         const { fonts, ...rest } = patch
-        await updateTemplate(template.id, {
+        batch.update(doc(db, 'templates', template.id), {
           ...rest,
           ...(fonts ? { fonts: { heading: fonts.heading ?? template.fonts.heading, body: fonts.body ?? template.fonts.body } } : {}),
           version: (template.version || 1) + 1,
-          reviewedSuggestionIds: [...(template.reviewedSuggestionIds || []), suggestion.id],
+          updatedAt: Date.now(),
         })
       }
     }
-    await updateDoc(doc(db, 'templates', template.id, 'suggestions', suggestion.id), {
+    batch.update(doc(db, 'templates', template.id, 'suggestions', suggestion.id), {
       status: approve ? 'approved' : 'rejected',
       resolvedAt: Date.now(),
     })
+    await batch.commit()
   } catch (error) {
     console.error('Resolve suggestion error:', error)
     throw error

@@ -110,7 +110,7 @@ function skipArgs(src: string, i: number, maxGroups = 2): number {
 
 // Finds the matching \end{env} for a \begin{env} whose body starts at `from`.
 function findEnvEnd(src: string, env: string, from: number): { bodyEnd: number; end: number } {
-  const re = new RegExp(`\\\\(begin|end)\\{${env.replace(/[*]/g, '\\*')}\\}`, 'g')
+  const re = new RegExp(`\\\\(begin|end)\\{${env.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`, 'g')
   re.lastIndex = from
   let depth = 1
   let m: RegExpExecArray | null

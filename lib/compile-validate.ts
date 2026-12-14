@@ -45,6 +45,14 @@ const COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 // Font stacks end up inside a <style> block, so only a conservative character set is allowed.
 const FONT_RE = /^[A-Za-z0-9 ,_-]{1,100}$/
 
+export function isValidColor(v: unknown): v is string {
+  return typeof v === 'string' && COLOR_RE.test(v)
+}
+
+export function isValidFont(v: unknown): v is string {
+  return typeof v === 'string' && FONT_RE.test(v)
+}
+
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
