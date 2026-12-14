@@ -26,7 +26,7 @@ export default function EditorPage() {
   // Check authentication
   useEffect(() => {
     if (!authLoading && !firebaseUser) {
-      router.push(`/login?redirect=/editor${templateId ? '&template=' + templateId : ''}`)
+      router.push(`/login?redirect=/editor${templateId ? '&template=' + encodeURIComponent(templateId) : ''}`)
     }
   }, [firebaseUser, authLoading, router, templateId])
 
@@ -36,13 +36,21 @@ export default function EditorPage() {
     if (stored) {
       try {
         const template = JSON.parse(stored)
+        sessionStorage.removeItem('selected-template')
+        // Ignore stale or malformed entries (different template than the URL, wrong shape)
+        const valid =
+          template &&
+          typeof template.id === 'string' &&
+          typeof template.name === 'string' &&
+          Array.isArray(template.defaultContent?.chapters) &&
+          (!templateId || template.id === templateId)
+        if (!valid) throw new Error('invalid stored template')
         // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from sessionStorage once on mount
         setEbook({
           ...template.defaultContent,
           templateId: template.id,
         })
         setTemplateName(template.name)
-        sessionStorage.removeItem('selected-template')
         return
       } catch {
         // Fall through

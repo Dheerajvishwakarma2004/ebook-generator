@@ -3,14 +3,15 @@
 import React, { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage } from '@/lib/auth'
+import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage, getUserProfile } from '@/lib/auth'
+import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
 
 export default function LoginPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const redirectUrl = searchParams.get('redirect') || '/dashboard'
-  const templateParam = searchParams.get('template')
+  // Same-origin paths only (open-redirect safe); keeps the legacy ?template= param
+  const target = resolveRedirect(searchParams)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -22,9 +23,14 @@ export default function LoginPage() {
   const [resetEmail, setResetEmail] = useState('')
   const [resetLoading, setResetLoading] = useState(false)
 
-  const getRedirect = () => {
-    if (templateParam) return `${redirectUrl}?template=${templateParam}`
-    return redirectUrl
+  // Users who have not finished onboarding (e.g. first Google sign-in) go there first
+  const goAfterAuth = async (uid: string) => {
+    const profile = await getUserProfile(uid)
+    if (profile && profile.onboardingCompleted === false) {
+      router.push(`/onboarding${redirectQuery(target)}`)
+    } else {
+      router.push(target)
+    }
   }
 
   const handleSignIn = async (e: React.FormEvent) => {
@@ -34,8 +40,8 @@ export default function LoginPage() {
     setLoading(true)
 
     try {
-      await signIn(email, password)
-      router.push(getRedirect())
+      const user = await signIn(email, password)
+      await goAfterAuth(user.uid)
     } catch (err) {
       setError(getAuthErrorMessage(err))
     } finally {
@@ -49,8 +55,8 @@ export default function LoginPage() {
     setGoogleLoading(true)
 
     try {
-      await signInWithGoogle()
-      router.push(getRedirect())
+      const user = await signInWithGoogle()
+      await goAfterAuth(user.uid)
     } catch (err) {
       setError(getAuthErrorMessage(err))
     } finally {

@@ -1,18 +1,31 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { updateUserProfile } from '@/lib/auth'
+import { resolveRedirect } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
 
 export default function OnboardingPage() {
   const router = useRouter()
-  const { firebaseUser, loading: authLoading } = useAuth()
+  const { firebaseUser, userProfile, loading: authLoading, refreshProfile } = useAuth()
   const [bio, setBio] = useState('')
-  const [accountType, setAccountType] = useState<'free' | 'premium'>('free')
+  const [accountType, setAccountType] = useState<'free' | 'premium'>('free') // 'premium' only records interest, see handleComplete
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  // Unauthenticated users go to sign-up; completed users skip onboarding.
+  useEffect(() => {
+    if (authLoading) return
+    if (!firebaseUser) {
+      router.replace('/signup')
+      return
+    }
+    if (userProfile?.onboardingCompleted) {
+      router.replace(resolveRedirect(new URLSearchParams(window.location.search)))
+    }
+  }, [authLoading, firebaseUser, userProfile, router])
 
   if (authLoading) {
     return (
@@ -26,8 +39,7 @@ export default function OnboardingPage() {
   }
 
   if (!firebaseUser) {
-    router.push('/signup')
-    return null
+    return null // redirecting in effect
   }
 
   const handleComplete = async () => {
@@ -35,11 +47,15 @@ export default function OnboardingPage() {
     setLoading(true)
 
     try {
+      // Premium cannot be self-assigned (rules forbid client writes to accountType).
+      // The choice is stored as interest only; real upgrades need a server-side flow.
       await updateUserProfile(firebaseUser.uid, {
-        bio,
-        accountType,
+        bio: bio.trim(),
+        premiumInterest: accountType === 'premium',
+        onboardingCompleted: true,
       })
-      router.push('/dashboard')
+      await refreshProfile().catch(() => null)
+      router.push(resolveRedirect(new URLSearchParams(window.location.search)))
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to update profile'
       setError(message)
@@ -111,9 +127,9 @@ export default function OnboardingPage() {
                 >
                   <div className="flex items-start justify-between">
                     <div>
-                      <h3 className="font-semibold text-foreground">Premium Creator</h3>
+                      <h3 className="font-semibold text-foreground">Premium Creator (coming soon)</h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        AI-powered template builder, advanced customization, higher revenue share
+                        AI-powered template builder, advanced customization, higher revenue share. Registers your interest; premium is not active yet.
                       </p>
                     </div>
                     <div

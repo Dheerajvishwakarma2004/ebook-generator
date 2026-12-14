@@ -20,7 +20,7 @@ export default function Home() {
 
   const handleSelectTemplate = (template: EBookTemplate) => {
     if (!isAuthenticated) {
-      router.push('/login?redirect=/editor&template=' + template.id)
+      router.push('/login?redirect=/editor&template=' + encodeURIComponent(template.id))
       return
     }
     sessionStorage.setItem('selected-template', JSON.stringify(template))

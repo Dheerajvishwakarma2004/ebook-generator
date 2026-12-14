@@ -23,8 +23,10 @@ export default function TemplateEditPage() {
   const [success, setSuccess] = useState('')
 
   useEffect(() => {
+    // Wait for auth to resolve; otherwise a page refresh bounces signed-in users to /login
+    if (authLoading) return
     if (!firebaseUser) {
-      router.push('/login')
+      router.replace(`/login?redirect=${encodeURIComponent(`/template/${templateId}/edit`)}`)
       return
     }
 
@@ -42,7 +44,7 @@ export default function TemplateEditPage() {
         setTemplate(tmpl)
         setRevenuePercentage(tmpl.revenuePercentage)
         setTags(tmpl.tags)
-      } catch (err) {
+      } catch {
         setError('Failed to load template')
       } finally {
         setLoading(false)
@@ -50,7 +52,7 @@ export default function TemplateEditPage() {
     }
 
     loadTemplate()
-  }, [firebaseUser, templateId, router])
+  }, [firebaseUser, authLoading, templateId, router])
 
   const handleAddTag = () => {
     if (tagInput.trim() && !tags.includes(tagInput.trim())) {
@@ -70,9 +72,7 @@ export default function TemplateEditPage() {
     setPublishing(true)
 
     try {
-      // Update tags
       await updateTemplate(templateId, { tags })
-      // Publish with revenue percentage
       await publishTemplate(templateId, revenuePercentage)
       setSuccess('Template published successfully!')
       setTemplate({ ...template, isPublished: true, revenuePercentage, tags })

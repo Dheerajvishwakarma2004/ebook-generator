@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
+import { estimateEarnings } from '@/lib/revenue'
 import { getUserTemplates, getUserProjects } from '@/lib/firestore'
 import { logOut } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,7 @@ import type { Template, UserProject } from '@/lib/types'
 
 export default function DashboardPage() {
   const router = useRouter()
-  const { firebaseUser, userProfile, loading: authLoading } = useAuth()
+  const { firebaseUser, userProfile, loading: authLoading, refreshProfile } = useAuth()
   const [templates, setTemplates] = useState<Template[]>([])
   const [projects, setProjects] = useState<UserProject[]>([])
   const [loading, setLoading] = useState(true)
@@ -23,6 +24,14 @@ export default function DashboardPage() {
 
     if (!firebaseUser) {
       router.push('/login')
+      return
+    }
+
+    // The profile can be missing right after sign-up (auth event fires before it is written)
+    if (!userProfile) {
+      refreshProfile().catch(() => null)
+    } else if (userProfile.onboardingCompleted === false) {
+      router.replace('/onboarding')
       return
     }
 
@@ -43,7 +52,8 @@ export default function DashboardPage() {
     }
 
     loadData()
-  }, [firebaseUser, authLoading, router])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the signed-in user or onboarding state changes
+  }, [firebaseUser, authLoading, router, userProfile?.onboardingCompleted])
 
   const handleLogout = async () => {
     try {
@@ -69,6 +79,10 @@ export default function DashboardPage() {
     return null
   }
 
+  const estimatedEarnings = templates
+    .filter((t) => t.isPublished)
+    .reduce((sum, t) => sum + estimateEarnings(t.usageCount, t.revenuePercentage), 0)
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -87,7 +101,7 @@ export default function DashboardPage() {
                   {userProfile?.accountType === 'premium' ? '⭐ Premium' : 'Free'}
                 </p>
                 <p className="text-sm font-semibold text-foreground">
-                  ${userProfile?.totalEarnings.toFixed(2) || '0.00'}
+                  ${estimatedEarnings.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">est.</span>
                 </p>
               </div>
               <Button

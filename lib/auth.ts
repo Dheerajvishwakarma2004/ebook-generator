@@ -12,7 +12,7 @@ import {
 } from 'firebase/auth'
 import { doc, setDoc, getDoc } from 'firebase/firestore'
 import { auth, db } from './firebase'
-import type { User } from './types'
+import type { User, EditableUserFields } from './types'
 
 // ===== Firebase error code to readable message =====
 const AUTH_ERRORS: Record<string, string> = {
@@ -71,6 +71,7 @@ async function ensureUserProfile(
       createdAt: Date.now(),
       updatedAt: Date.now(),
       totalEarnings: 0,
+      onboardingCompleted: false,
     }
 
     await setDoc(userRef, userProfile)
@@ -88,6 +89,8 @@ async function ensureUserProfile(
       createdAt: Date.now(),
       updatedAt: Date.now(),
       totalEarnings: 0,
+      // Unknown (profile could not be read or written): do not trap the user in onboarding
+      onboardingCompleted: true,
     }
   }
 }
@@ -101,7 +104,7 @@ export async function signUp(email: string, password: string, displayName: strin
   await updateProfile(user, { displayName })
 
   // Create Firestore profile
-  await ensureUserProfile(user.uid, user.email!, displayName)
+  await ensureUserProfile(user.uid, user.email ?? email, displayName)
 
   // Send verification email (non-blocking)
   sendEmailVerification(user).catch(() => {})
@@ -115,7 +118,7 @@ export async function signIn(email: string, password: string) {
   // Update last login timestamp
   await ensureUserProfile(
     userCred.user.uid,
-    userCred.user.email!,
+    userCred.user.email ?? email,
     userCred.user.displayName || 'User'
   )
   return userCred.user
@@ -132,7 +135,7 @@ export async function signInWithGoogle() {
   // Create or update Firestore profile
   await ensureUserProfile(
     user.uid,
-    user.email!,
+    user.email ?? '',
     user.displayName || 'User',
     user.photoURL || undefined
   )
@@ -163,7 +166,9 @@ export async function getUserProfile(uid: string): Promise<User | null> {
 }
 
 // ===== Update user profile =====
-export async function updateUserProfile(uid: string, updates: Partial<User>) {
+// Only client-editable fields are accepted; accountType, tier and totalEarnings are
+// server-controlled and rejected by firestore.rules.
+export async function updateUserProfile(uid: string, updates: Partial<EditableUserFields>) {
   const userRef = doc(db, 'users', uid)
   await setDoc(userRef, { ...updates, updatedAt: Date.now() }, { merge: true })
 }

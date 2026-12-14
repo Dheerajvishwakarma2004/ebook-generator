@@ -8,6 +8,8 @@ import {
   updateDoc,
   getDoc,
   addDoc,
+  deleteDoc,
+  writeBatch,
   increment,
   serverTimestamp,
   orderBy,
@@ -15,6 +17,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase'
 import type { Template, TemplateUsage, UserProject } from './types'
+import { estimateEarnings } from './revenue'
 import type { EBook } from './templates'
 
 // ===== TEMPLATE OPERATIONS =====
@@ -65,6 +68,8 @@ export async function createTemplate(userId: string, templateData: Omit<Template
     const newTemplate = {
       ...templateData,
       creatorId: userId,
+      // Rules require new templates to start unpublished with no usage
+      isPublished: false,
       usageCount: 0,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -82,7 +87,10 @@ export async function createTemplate(userId: string, templateData: Omit<Template
 export async function updateTemplate(templateId: string, updates: Partial<Template>) {
   try {
     const templateRef = doc(db, 'templates', templateId)
-    await updateDoc(templateRef, { ...updates, updatedAt: Date.now() })
+    // Immutable fields are rejected by the rules; never send them.
+    const { id: _id, creatorId: _creatorId, usageCount: _usageCount, createdAt: _createdAt, ...safe } = updates
+    void _id; void _creatorId; void _usageCount; void _createdAt
+    await updateDoc(templateRef, { ...safe, updatedAt: Date.now() })
   } catch (error) {
     console.error('Update template error:', error)
     throw error
@@ -91,6 +99,9 @@ export async function updateTemplate(templateId: string, updates: Partial<Templa
 
 // Publish template
 export async function publishTemplate(templateId: string, revenuePercentage: number) {
+  if (!Number.isFinite(revenuePercentage) || revenuePercentage < 0 || revenuePercentage > 100) {
+    throw new Error('Revenue percentage must be between 0 and 100')
+  }
   try {
     const templateRef = doc(db, 'templates', templateId)
     await updateDoc(templateRef, {
@@ -104,59 +115,111 @@ export async function publishTemplate(templateId: string, revenuePercentage: num
   }
 }
 
-// Track template usage
-export async function trackTemplateUsage(
-  templateId: string,
-  userId: string,
-  creatorId: string,
-  ebookTitle: string
-) {
+// Unpublish template (required before it can be deleted)
+export async function unpublishTemplate(templateId: string) {
   try {
-    // Add usage record
-    await addDoc(collection(db, 'templateUsage'), {
-      templateId,
-      userId,
-      creatorId,
-      ebookTitle,
-      usedAt: Date.now(),
-    } as TemplateUsage)
-
-    // Increment template usage count
-    const templateRef = doc(db, 'templates', templateId)
-    await updateDoc(templateRef, {
-      usageCount: increment(1),
-    })
+    await updateDoc(doc(db, 'templates', templateId), { isPublished: false, updatedAt: Date.now() })
   } catch (error) {
-    console.error('Track template usage error:', error)
+    console.error('Unpublish template error:', error)
     throw error
+  }
+}
+
+// Delete template (rules only allow deleting unpublished templates)
+export async function deleteTemplate(templateId: string) {
+  try {
+    await deleteDoc(doc(db, 'templates', templateId))
+  } catch (error) {
+    console.error('Delete template error:', error)
+    throw error
+  }
+}
+
+// Template library: published templates with optional category and text filters.
+// Filtering is client-side so only the (isPublished, usageCount) index is needed.
+export async function getTemplatesLibrary(options: { category?: string; search?: string; limitCount?: number } = {}) {
+  const all = await getPublishedTemplates(options.limitCount ?? 100)
+  const search = options.search?.trim().toLowerCase()
+  return all.filter((t) => {
+    if (options.category && options.category !== 'All' && t.category !== options.category) return false
+    if (!search) return true
+    return (
+      t.name.toLowerCase().includes(search) ||
+      t.description.toLowerCase().includes(search) ||
+      (t.tags || []).some((tag) => tag.toLowerCase().includes(search))
+    )
+  })
+}
+
+// Estimated earnings for a creator. This is an ESTIMATE derived from usage counts
+// and a configurable ad-revenue-per-use constant (lib/revenue.ts), not a payout.
+export interface RevenueSummary {
+  totalUses: number
+  estimatedEarnings: number
+  perTemplate: Array<{ templateId: string; name: string; usageCount: number; revenuePercentage: number; estimatedEarnings: number }>
+}
+
+export async function getUserRevenueSummary(userId: string): Promise<RevenueSummary> {
+  const templates = await getUserTemplates(userId)
+  const perTemplate = templates
+    .filter((t) => t.isPublished)
+    .map((t) => ({
+      templateId: t.id,
+      name: t.name,
+      usageCount: t.usageCount || 0,
+      revenuePercentage: t.revenuePercentage || 0,
+      estimatedEarnings: estimateEarnings(t.usageCount, t.revenuePercentage),
+    }))
+  return {
+    totalUses: perTemplate.reduce((n, t) => n + t.usageCount, 0),
+    estimatedEarnings: Math.round(perTemplate.reduce((n, t) => n + t.estimatedEarnings, 0) * 100) / 100,
+    perTemplate,
   }
 }
 
 // ===== USER PROJECT OPERATIONS =====
 
-// Create new user project (from template)
+// Create new user project (from a built-in or user-published template).
+// For user-published templates owned by someone else, the project, the usage log
+// and the usageCount increment are written in ONE batch, which is what the
+// security rules require (see firestore.rules, templates/{id} update + usage create).
 export async function createUserProject(
   userId: string,
   templateId: string,
-  projectData: Omit<UserProject, 'id' | 'createdAt' | 'updatedAt'>
+  projectData: Omit<UserProject, 'id' | 'userId' | 'templateId' | 'createdAt' | 'updatedAt'>
 ) {
   try {
-    const newProject = {
+    const now = Date.now()
+    const projectRef = doc(collection(db, 'userProjects'))
+    const batch = writeBatch(db)
+    batch.set(projectRef, {
       ...projectData,
       userId,
       templateId,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
+    })
+
+    if (projectData.templateSource === 'user') {
+      const template = await getTemplate(templateId)
+      if (template && template.isPublished && template.creatorId !== userId) {
+        const usageRef = doc(db, 'templates', templateId, 'usage', `${userId}_${projectRef.id}`)
+        batch.set(usageRef, {
+          templateId,
+          userId,
+          creatorId: template.creatorId,
+          ebookTitle: projectData.title,
+          usedAt: now,
+        } satisfies Omit<TemplateUsage, 'id'>)
+        batch.update(doc(db, 'templates', templateId), {
+          usageCount: increment(1),
+          lastUsageProjectId: projectRef.id,
+        })
+      }
     }
-    const docRef = await addDoc(collection(db, 'userProjects'), newProject)
-    
-    // Track template usage
-    const template = await getTemplate(templateId)
-    if (template) {
-      await trackTemplateUsage(templateId, userId, template.creatorId, projectData.title)
-    }
-    
-    return docRef.id
+
+    await batch.commit()
+    return projectRef.id
   } catch (error) {
     console.error('Create user project error:', error)
     throw error
@@ -179,9 +242,32 @@ export async function getUserProjects(userId: string) {
 export async function updateUserProject(projectId: string, updates: Partial<UserProject>) {
   try {
     const projectRef = doc(db, 'userProjects', projectId)
-    await updateDoc(projectRef, { ...updates, updatedAt: Date.now() })
+    const { id: _id, userId: _userId, createdAt: _createdAt, ...safe } = updates
+    void _id; void _userId; void _createdAt
+    await updateDoc(projectRef, { ...safe, updatedAt: Date.now() })
   } catch (error) {
     console.error('Update user project error:', error)
+    throw error
+  }
+}
+
+// Get one project. Returns null when missing or not owned by the user.
+export async function getUserProject(projectId: string): Promise<UserProject | null> {
+  try {
+    const snapshot = await getDoc(doc(db, 'userProjects', projectId))
+    return snapshot.exists() ? ({ ...snapshot.data(), id: snapshot.id } as UserProject) : null
+  } catch (error) {
+    console.error('Get user project error:', error)
+    return null
+  }
+}
+
+// Delete a project (usage logs are kept so creator statistics stay accurate)
+export async function deleteUserProject(projectId: string) {
+  try {
+    await deleteDoc(doc(db, 'userProjects', projectId))
+  } catch (error) {
+    console.error('Delete user project error:', error)
     throw error
   }
 }

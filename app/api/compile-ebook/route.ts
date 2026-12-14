@@ -1,17 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { templates } from "@/lib/templates";
-
-interface CompileRequest {
-  title: string;
-  author: string;
-  subtitle?: string;
-  templateId?: string;
-  chapters: Array<{
-    id: string;
-    title: string;
-    content: string;
-  }>;
-}
+import { validateCompileRequest, type CompileInput } from "@/lib/compile-validate";
 
 function esc(text: string): string {
   return text
@@ -24,7 +13,8 @@ function esc(text: string): string {
 
 function nl2p(text: string): string {
   return text
-    .split("\n\n")
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/)
     .map((block) => {
       const t = block.trim();
       if (!t) return "";
@@ -39,18 +29,27 @@ function nl2p(text: string): string {
    Standard trade-book trim size: 6 in x 9 in.
    ================================================================ */
 
-function getStyle(templateId?: string) {
-  const tpl = templates.find((t) => t.id === templateId);
+function getStyle(data: CompileInput) {
+  // A validated inline style (user templates) wins over built-in lookup.
+  if (data.style) {
+    return {
+      heading: data.style.fonts.heading,
+      body: data.style.fonts.body,
+      accent: data.style.accentColor,
+      style: data.style.coverStyle as string,
+    };
+  }
+  const tpl = templates.find((t) => t.id === data.templateId);
   return {
     heading: tpl?.fonts.heading ?? "Georgia, serif",
     body: tpl?.fonts.body ?? "Georgia, serif",
     accent: tpl?.accentColor ?? "#2563EB",
-    style: tpl?.coverStyle ?? "classic",
+    style: (tpl?.coverStyle ?? "classic") as string,
   };
 }
 
-function buildHtml(data: CompileRequest): string {
-  const s = getStyle(data.templateId);
+function buildHtml(data: CompileInput): string {
+  const s = getStyle(data);
   const year = new Date().getFullYear();
 
   /* ---------- cover page per template style ---------- */
@@ -368,14 +367,23 @@ ${chapters}
 }
 
 export async function POST(request: NextRequest) {
+  let body: unknown;
   try {
-    const body: CompileRequest = await request.json();
-    const html = buildHtml(body);
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 });
+  }
+
+  const result = validateCompileRequest(body);
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: 400 });
+  }
+
+  try {
+    const html = buildHtml(result.data);
     return NextResponse.json({ html }, { status: 200 });
   } catch (error) {
     console.error("Compilation error:", error);
     return NextResponse.json({ error: "Compilation failed" }, { status: 500 });
   }
 }
-
-
