@@ -90,7 +90,7 @@ export interface UserProject {
     title: string
     content: string
   }>
-  customizations?: Record<string, any> // User's custom edits to template
+  customizations?: Record<string, unknown> // User's custom edits to template
   createdAt: number
   updatedAt: number
   status: 'draft' | 'published'

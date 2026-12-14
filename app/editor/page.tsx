@@ -36,6 +36,7 @@ export default function EditorPage() {
     if (stored) {
       try {
         const template = JSON.parse(stored)
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from sessionStorage once on mount
         setEbook({
           ...template.defaultContent,
           templateId: template.id,

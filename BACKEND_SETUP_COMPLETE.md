@@ -114,7 +114,7 @@ All Firestore operations are abstracted in `lib/firestore.ts`:
 
 Your `.env.local` is configured with:
 ```
-NEXT_PUBLIC_FIREBASE_API_KEY=AIzaSyBgZOT0YTpMTIouoea_J7tfhEMWCAxt4B0
+NEXT_PUBLIC_FIREBASE_API_KEY=<your-api-key>
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=ebook-template.firebaseapp.com
 NEXT_PUBLIC_FIREBASE_PROJECT_ID=ebook-template
 NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=ebook-template.firebasestorage.app

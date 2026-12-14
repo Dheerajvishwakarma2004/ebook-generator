@@ -1,20 +1,41 @@
-// Initialize Firebase and export Firestore, Auth
-import { initializeApp } from 'firebase/app'
-import { getAuth, connectAuthEmulator, GoogleAuthProvider } from 'firebase/auth'
+// Initialize Firebase and export Firestore, Auth, Storage.
+// Configuration is read from NEXT_PUBLIC_FIREBASE_* environment variables only.
+// See .env.local.example. The app can be built without them; Firebase features
+// fail with a clear error at runtime instead.
+import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app'
+import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getStorage, connectStorageEmulator } from 'firebase/storage'
 
-// Firebase configuration for ebook-template project
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyBgZOT0YTpMTIouoea_J7tfhEMWCAxt4B0',
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'ebook-template.firebaseapp.com',
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'ebook-template',
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'ebook-template.firebasestorage.app',
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '410514402674',
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '1:410514402674:web:38a84f6306d8eb268301eb',
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 }
 
-const app = initializeApp(firebaseConfig)
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
+)
+
+if (!isFirebaseConfigured) {
+  console.error(
+    '[firebase] Missing NEXT_PUBLIC_FIREBASE_* environment variables. ' +
+      'Copy .env.local.example to .env.local and fill in your Firebase project values.'
+  )
+}
+
+// A placeholder apiKey lets the SDK initialise during builds without env vars.
+const app: FirebaseApp = getApps().length
+  ? getApp()
+  : initializeApp(
+      isFirebaseConfigured
+        ? firebaseConfig
+        : { apiKey: 'missing-config', projectId: 'missing-config', appId: 'missing-config' }
+    )
+
 export const auth = getAuth(app)
 export const db = getFirestore(app)
 export const storage = getStorage(app)
@@ -25,7 +46,7 @@ if (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_USE_EMULAT
     connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true })
     connectFirestoreEmulator(db, 'localhost', 8080)
     connectStorageEmulator(storage, 'localhost', 9199)
-  } catch (e) {
+  } catch {
     // Emulators already connected
   }
 }

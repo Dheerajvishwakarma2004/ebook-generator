@@ -175,7 +175,7 @@ export default function TemplateBuilderPage() {
                 <option>Technical</option>
                 <option>Business</option>
                 <option>Poetry</option>
-                <option>Children's</option>
+                <option>Children&apos;s</option>
               </select>
             </div>
 

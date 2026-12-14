@@ -55,7 +55,7 @@ export default function OnboardingPage() {
           <div className="mb-8 text-center">
             <h1 className="text-3xl font-bold text-foreground">Welcome!</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Let's set up your account. Choose how you'd like to use eBook Generator.
+              Let&apos;s set up your account. Choose how you&apos;d like to use eBook Generator.
             </p>
           </div>
 

@@ -212,7 +212,7 @@ export default function TemplateEditPage() {
                       className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
                     />
                     <p className="text-xs text-muted-foreground mt-1">
-                      You'll earn {revenuePercentage}% from each template use
+                      You&apos;ll earn {revenuePercentage}% from each template use
                     </p>
                   </div>
 
