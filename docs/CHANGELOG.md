@@ -4,6 +4,7 @@
 
 - The backend is now selected only by `NEXT_PUBLIC_BACKEND` (build time). The navigation switch and the `ebook.backend` localStorage override were removed, and `/api/backend/*` returns a generic 404 unless the backend is `custom`. `.env.local.example` was regrouped.
 
+- UI/UX audit fixes: labelled form fields (login, signup, onboarding, builder, editor), `aria-label`/`aria-current` on the template builder step buttons, `aria-pressed` on source and style choices, inline validation messages on login and signup, always visible chapter remove button on touch, global visible focus ring, readable warning and success colors, lock overlay on home cards no longer covers the cover text, "Logout" renamed "Sign out", creator copy in onboarding no longer implies earnings. New e2e spec `tests/e2e/ux.spec.ts`. See `.agents/tasks/task-merge-audit-ui-polish/ux-audit.md`.
 - Lines starting with `- `, `* ` or `1. ` now render as bullet or numbered lists in compiled books for every template (`contentToHtml` in `lib/latex.ts`).
 - The autosave indicator in the editor is visible on small screens.
 - Opening an older project or draft repairs duplicate or blank chapter ids and saves the fix.

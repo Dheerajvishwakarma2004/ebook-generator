@@ -126,7 +126,7 @@ export default function DashboardPage() {
                 variant="outline"
                 className="text-xs font-semibold bg-transparent"
               >
-                Logout
+                Sign out
               </Button>
             </div>
           </div>

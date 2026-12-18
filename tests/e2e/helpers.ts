@@ -66,7 +66,7 @@ export async function signUpAndOnboard(page: Page, user: TestUser) {
 }
 
 export async function logOutFromDashboard(page: Page) {
-  await page.getByRole('button', { name: 'Logout' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
   await page.waitForURL((u) => u.pathname === '/')
 }
 

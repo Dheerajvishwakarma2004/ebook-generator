@@ -50,13 +50,9 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
         <div className={`relative flex h-52 items-center justify-center bg-gradient-to-br ${template.accentBg} p-6`}>
           <div className="absolute inset-0 bg-black/10 transition-all group-hover:bg-black/0" />
           {requiresAuth && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 backdrop-blur-sm">
-              <svg className="h-8 w-8 text-white/90 mb-2" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" />
-                <path d="M10 17h4v-6h-4v6z" />
-              </svg>
-              <span className="text-xs font-semibold text-white/90">Sign in to use</span>
-            </div>
+            <span className="absolute right-3 top-3 z-20 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white">
+              Sign in to use
+            </span>
           )}
           <div className="relative z-10 flex flex-col items-center gap-2 text-center">
             <CoverIcon style={template.coverStyle} />

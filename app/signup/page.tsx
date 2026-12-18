@@ -109,7 +109,7 @@ export default function SignUpPage() {
           <FirebaseConfigNotice />
           {/* Error */}
           {error && (
-            <div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+            <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
               <svg className="mt-0.5 h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
               </svg>
@@ -148,12 +148,13 @@ export default function SignUpPage() {
             </>
           )}
 
-          <form onSubmit={handleSignUp} className="space-y-4">
+          <form onSubmit={handleSignUp} noValidate className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <label htmlFor="signup-1" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Full Name
               </label>
               <input
+                id="signup-1"
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
@@ -165,10 +166,11 @@ export default function SignUpPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <label htmlFor="signup-2" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Email
               </label>
               <input
+                id="signup-2"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -180,10 +182,11 @@ export default function SignUpPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <label htmlFor="signup-3" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Password
               </label>
               <input
+                id="signup-3"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -196,10 +199,11 @@ export default function SignUpPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <label htmlFor="signup-4" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Confirm Password
               </label>
               <input
+                id="signup-4"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

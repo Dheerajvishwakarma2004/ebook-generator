@@ -114,8 +114,8 @@ export default function OnboardingPage() {
                   },
                   {
                     icon: '💰',
-                    title: 'Earn Revenue',
-                    description: 'Share your templates and earn commission every time someone uses them'
+                    title: 'Share Templates',
+                    description: 'Publish your templates for others to use. Creators get a fixed revenue share perk (a future feature, nothing is paid out today)'
                   },
                   {
                     icon: '🚀',
@@ -194,7 +194,7 @@ export default function OnboardingPage() {
                   <div>
                     <h3 className="font-bold text-foreground text-lg">Regular User</h3>
                     <p className="mt-2 text-sm text-muted-foreground">
-                      Use templates from the library to create beautiful ebooks. Access the template marketplace and customize templates for your own use.
+                      Use templates from the library to create beautiful ebooks. Browse the template library and customize templates for your own use.
                     </p>
                     <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
                       <li>✓ Browse and use templates</li>
@@ -229,13 +229,13 @@ export default function OnboardingPage() {
                   <div>
                     <h3 className="font-bold text-foreground text-lg">Creator</h3>
                     <p className="mt-2 text-sm text-muted-foreground">
-                      Create and publish templates that other users can use. Build a portfolio and earn commission from template usage.
+                      Create and publish templates that other users can use. Build a portfolio of published templates.
                     </p>
                     <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
                       <li>✓ Create custom templates</li>
-                      <li>✓ Publish templates to marketplace</li>
-                      <li>✓ Earn revenue from usage</li>
-                      <li>✓ View analytics and earnings</li>
+                      <li>✓ Publish templates to the library</li>
+                      <li>✓ View usage analytics</li>
+                      <li>✓ Fixed revenue share perk (payouts are a future feature)</li>
                     </ul>
                   </div>
                   <div
@@ -290,7 +290,7 @@ export default function OnboardingPage() {
             {/* Account Type Selection - Only show for creators */}
             {userRole === 'creator' && (
               <div>
-                <label className="mb-4 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="onb-1" className="mb-4 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Account Type
                 </label>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -363,6 +363,7 @@ export default function OnboardingPage() {
                 Bio (Optional)
               </label>
               <textarea
+                id="onb-1"
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 maxLength={160}

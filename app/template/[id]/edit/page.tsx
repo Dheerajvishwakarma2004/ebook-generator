@@ -298,7 +298,7 @@ export default function TemplateEditPage() {
                 <>
                 <div className="rounded-lg bg-green-500/10 p-4">
                   <p className="text-sm font-semibold text-green-400">Published</p>
-                  <p className="text-xs text-green-600 mt-1">
+                  <p className="text-xs text-green-400 mt-1">
                     Your template is live in the library.
                   </p>
                   <Link href={`/library/${template.id}`} className="mt-2 block text-xs font-medium text-accent hover:underline">
