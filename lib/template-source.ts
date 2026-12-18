@@ -37,6 +37,22 @@ export function normalizeChapters<T extends { id?: string; title?: string; conte
   })
 }
 
+/**
+ * Repairs chapters of a loaded project or draft (older data can hold duplicate or
+ * blank ids, or no chapters at all). `changed` tells the caller to persist the fix.
+ */
+export function repairChapters<T extends { id?: string; title?: string; content?: string }>(
+  chapters: T[] | undefined
+): { chapters: Array<{ id: string; title: string; content: string }>; changed: boolean } {
+  const fixed = normalizeChapters(chapters)
+  if (fixed.length === 0) fixed.push({ id: '1', title: 'Chapter 1', content: '' })
+  const original = chapters ?? []
+  const changed =
+    fixed.length !== original.length ||
+    fixed.some((c, i) => c.id !== original[i]?.id || c.title !== original[i]?.title || c.content !== original[i]?.content)
+  return { chapters: fixed, changed }
+}
+
 export async function resolveTemplate(id: string): Promise<ResolvedTemplate | null> {
   const builtin = builtinTemplates.find((t) => t.id === id)
   if (builtin) return { id, name: builtin.name, source: 'builtin', template: builtin, positions: {} }
@@ -53,6 +69,26 @@ export async function resolveTemplate(id: string): Promise<ResolvedTemplate | nu
     positions: (t.elementPositions ?? {}) as Positions,
     creatorId: t.creatorId,
   }
+}
+
+/**
+ * Template for an existing project. When the template was deleted after the project
+ * was created, fall back to the style snapshot saved on the project, and to null
+ * (built-in default styling) when there is none. Lookup errors are treated as deleted.
+ */
+export async function resolveProjectTemplate(
+  templateId: string,
+  savedStyle?: CustomStyle
+): Promise<ResolvedTemplate | null> {
+  let tpl: ResolvedTemplate | null = null
+  try {
+    tpl = await resolveTemplate(templateId)
+  } catch {
+    tpl = null
+  }
+  if (tpl) return { ...tpl, style: tpl.style ?? savedStyle }
+  if (!savedStyle) return null
+  return { id: templateId, name: 'Saved style', source: 'user', template: null, style: savedStyle, positions: {} }
 }
 
 /** Creates a new project from a template and logs usage. Returns the project id. */

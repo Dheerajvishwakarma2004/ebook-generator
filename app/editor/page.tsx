@@ -13,7 +13,7 @@ import {
   updateUserProject,
   clearUserDraft,
 } from '@/lib/firestore'
-import { resolveTemplate, type ResolvedTemplate } from '@/lib/template-source'
+import { repairChapters, resolveProjectTemplate, resolveTemplate, type ResolvedTemplate } from '@/lib/template-source'
 import { cleanPositions, mergePositions, type Positions } from '@/lib/positions'
 import EditorPanel from '@/components/editor-panel'
 import PreviewPanel from '@/components/preview-panel'
@@ -94,21 +94,23 @@ function EditorContent() {
             setError('Project not found')
             return
           }
-          const tpl = await resolveTemplate(project.templateId)
-          if (cancelled) return
           const savedStyle = (project.customizations as { style?: ResolvedTemplate['style'] } | undefined)?.style
-          setResolved(
-            tpl
-              ? { ...tpl, style: tpl.style ?? savedStyle }
-              : savedStyle
-                ? ({ id: project.templateId, name: 'Saved style', source: 'user', template: null, style: savedStyle, positions: {} })
-                : null
-          )
+          const tpl = await resolveProjectTemplate(project.templateId, savedStyle)
+          if (cancelled) return
+          setResolved(tpl)
+          if (!tpl?.template) setNotice('The original template is no longer available. Your book keeps its saved style.')
+          const repaired = repairChapters(project.chapters)
+          if (repaired.changed) {
+            // Older projects can have duplicate or blank chapter ids; store the fix
+            updateUserProject(project.id, { chapters: repaired.chapters }).catch((err) =>
+              console.error('Could not store repaired chapters:', err)
+            )
+          }
           setEbook({
             title: project.title,
             author: project.author,
             subtitle: project.subtitle,
-            chapters: project.chapters,
+            chapters: repaired.chapters,
             templateId: project.templateId,
           })
           setPositions(cleanPositions(project.elementPositions as Positions))
@@ -122,7 +124,12 @@ function EditorContent() {
             const tpl = draft.templateId ? await resolveTemplate(draft.templateId) : null
             if (cancelled) return
             setResolved(tpl)
-            setEbook(draft)
+            const repaired = repairChapters(draft.chapters)
+            const book = { ...draft, chapters: repaired.chapters }
+            if (repaired.changed) {
+              saveUserDraft(user.uid, book).catch((err) => console.error('Could not store repaired draft:', err))
+            }
+            setEbook(book)
             setPositions({})
             setProjectId(null)
             setNotice('Resumed your saved draft.')
@@ -344,14 +351,17 @@ function EditorContent() {
           </div>
         </div>
 
-        <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+        <div className="flex items-center gap-2 text-[11px] text-muted-foreground sm:text-xs" data-testid="autosave-indicator" aria-live="polite">
           {isSavingDraft ? (
             <>
               <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
               <span>Saving...</span>
             </>
           ) : (
-            <span>{projectId ? 'Click Save & Compile to store changes' : 'Click Save & Compile to create the project'}</span>
+            <>
+              <span className="sm:hidden">{projectId ? 'Auto-saves every 30s' : 'Draft auto-saves'}</span>
+              <span className="hidden sm:inline">{projectId ? 'Click Save & Compile to store changes' : 'Click Save & Compile to create the project'}</span>
+            </>
           )}
         </div>
       </header>
