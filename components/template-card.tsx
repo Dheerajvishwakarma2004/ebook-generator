@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, useEffect, useCallback } from 'react'
-import type { EBookTemplate } from '@/lib/templates'
+import { accentOnDark, type EBookTemplate } from '@/lib/templates'
 import TemplatePreview from './template-preview'
 
 interface TemplateCardProps {
@@ -15,6 +15,7 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
   const [showPreview, setShowPreview] = useState(false)
   const [popoverSide, setPopoverSide] = useState<'right' | 'left'>('right')
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const accent = accentOnDark(template)
 
   const handleMouseEnter = useCallback(() => {
     timerRef.current = setTimeout(() => {
@@ -70,7 +71,10 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
 
         <div className="flex flex-1 flex-col gap-2 p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="min-w-0 truncate text-sm font-semibold text-foreground">{template.name}</h3>
+            <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
+              <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: accent }} />
+              <span className="truncate">{template.name}</span>
+            </h3>
             <span className="shrink-0 rounded-full bg-foreground/5 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
               {template.category}
             </span>
@@ -78,7 +82,7 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
           <p className="text-xs leading-relaxed text-muted-foreground">
             {template.description}
           </p>
-          <div className="mt-auto flex items-center gap-1 pt-3 text-xs font-medium text-accent transition-opacity md:opacity-0 md:group-hover:opacity-100 group-focus-visible:opacity-100">
+          <div style={{ color: accent }} className="mt-auto flex items-center gap-1 pt-3 text-xs font-medium transition-opacity md:opacity-0 md:group-hover:opacity-100 group-focus-visible:opacity-100">
             Use this template
             <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />

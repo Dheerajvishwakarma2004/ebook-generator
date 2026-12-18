@@ -3,7 +3,10 @@ export interface EBookTemplate {
   name: string
   description: string
   category: string
+  /** Print accent, used on the white pages of the compiled book */
   accentColor: string
+  /** Optional accent for the dark app UI. Falls back to a lightened accentColor (see accentOnDark). */
+  darkAccent?: string
   accentBg: string
   coverStyle: 'classic' | 'modern' | 'bold' | 'elegant' | 'technical' | 'creative'
   fonts: {
@@ -381,6 +384,7 @@ export const templates: EBookTemplate[] = [
     description: 'High-contrast, minimal pages to showcase projects, case studies and creative work.',
     category: 'Design',
     accentColor: '#0F172A',
+    darkAccent: '#CBD5E1',
     accentBg: 'from-slate-900 to-black',
     coverStyle: 'bold',
     fonts: { heading: 'Playfair Display, Georgia, serif', body: 'Inter, system-ui, sans-serif' },
@@ -396,3 +400,48 @@ export const templates: EBookTemplate[] = [
     },
   },
 ]
+
+// ----- Accent contrast -----
+// The app UI is dark (globals.css --card: 240 11% 9%, --background: 240 9% 4%).
+export const DARK_SURFACES = ['#141418', '#09090b'] as const
+export const MIN_CONTRAST = 4.5 // WCAG AA, normal text
+
+function channels(hex: string): [number, number, number] {
+  let h = hex.replace('#', '')
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  const n = parseInt(h, 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+function toHex([r, g, b]: [number, number, number]): string {
+  return '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+
+export function relativeLuminance(hex: string): number {
+  const [r, g, b] = channels(hex).map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const x = relativeLuminance(a)
+  const y = relativeLuminance(b)
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+const readableOnDark = (hex: string) => DARK_SURFACES.every((bg) => contrastRatio(hex, bg) >= MIN_CONTRAST)
+
+/** Accent to use for text and swatches on the dark UI. The print accent is unchanged. */
+export function accentOnDark(t: { accentColor: string; darkAccent?: string }): string {
+  if (t.darkAccent && readableOnDark(t.darkAccent)) return t.darkAccent
+  const base = channels(t.accentColor)
+  // Mix towards white in small steps until the accent is readable on every dark surface
+  for (let step = 0; step <= 20; step++) {
+    const mix = step / 20
+    const hex = toHex(base.map((v) => v + (255 - v) * mix) as [number, number, number])
+    if (readableOnDark(hex)) return step === 0 ? t.accentColor : hex
+  }
+  return '#FFFFFF'
+}

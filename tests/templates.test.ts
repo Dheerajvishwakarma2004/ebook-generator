@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { NextRequest } from 'next/server'
-import { templates } from '../lib/templates'
+import { templates, accentOnDark, contrastRatio, DARK_SURFACES } from '../lib/templates'
 import {
   COVER_STYLES,
   isValidColor,
@@ -154,5 +154,30 @@ describe('normalizeChapters', () => {
     expect(new Set(out.map((c) => c.id)).size).toBe(3)
     expect(out.every((c) => c.id !== '' && typeof c.title === 'string' && typeof c.content === 'string')).toBe(true)
     expect(normalizeChapters(undefined)).toEqual([])
+  })
+})
+
+describe('accent contrast', () => {
+  it('every template accent is readable on the dark UI (WCAG AA 4.5:1)', () => {
+    for (const t of templates) {
+      const accent = accentOnDark(t)
+      for (const bg of DARK_SURFACES) {
+        expect(contrastRatio(accent, bg), `${t.id} ${accent} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('keeps the print accent unchanged and readable on white pages (3:1 for headings and rules)', () => {
+    const lookbook = templates.find((t) => t.id === 'portfolio-lookbook')!
+    expect(lookbook.accentColor).toBe('#0F172A')
+    expect(accentOnDark(lookbook)).not.toBe(lookbook.accentColor)
+    for (const t of templates) {
+      expect(contrastRatio(t.accentColor, '#FFFFFF'), t.id).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('computes known WCAG ratios', () => {
+    expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 5)
+    expect(contrastRatio('#0F172A', '#141418')).toBeLessThan(1.1)
   })
 })
