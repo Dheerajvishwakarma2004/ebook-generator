@@ -57,6 +57,9 @@ export async function signUpAndOnboard(page: Page, user: TestUser) {
   await page.getByPlaceholder('Re-enter your password').fill(user.password)
   await page.getByRole('button', { name: 'Create Account' }).click()
   await page.waitForURL(/\/onboarding/)
+  // Guide step, role step, then profile step
+  await page.getByRole('button', { name: 'Skip for now' }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('button', { name: 'Complete Setup' }).click()
   await page.waitForURL(/\/dashboard/)
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()

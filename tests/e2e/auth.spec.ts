@@ -63,3 +63,12 @@ test('login page does not offer a password reset on the built-in backend', async
   await expect(page.getByText('Password reset is not available on this backend')).toBeVisible()
   await expect(page.getByText('Password reset email sent')).toHaveCount(0)
 })
+
+test('reloading /dashboard while signed in stays on /dashboard', async ({ page }, info) => {
+  const w = watchErrors(page)
+  await signUpAndOnboard(page, uniqueUser(info))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/dashboard')
+  await w.assertClean()
+})

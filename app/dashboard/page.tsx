@@ -23,6 +23,9 @@ export default function DashboardPage() {
   const [activeTab, setActiveTab] = useState<'projects' | 'templates'>('projects')
 
   useEffect(() => {
+    // Wait for auth to finish loading before checking
+    if (authLoading) return
+
     if (!user) {
       // After an explicit logout the handler sends the user home instead
       if (!loggingOut.current) router.push('/login')
@@ -83,16 +86,16 @@ export default function DashboardPage() {
     }
   }
 
-  // if (authLoading) {
-  //   return (
-  //     <div className="flex min-h-screen items-center justify-center bg-background">
-  //       <div className="text-center">
-  //         <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent mx-auto" />
-  //         <p className="mt-4 text-sm text-muted-foreground">Loading...</p>
-  //       </div>
-  //     </div>
-  //   )
-  // }
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent mx-auto" />
+          <p className="mt-4 text-sm text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    )
+  }
 
   if (!user) {
     return null

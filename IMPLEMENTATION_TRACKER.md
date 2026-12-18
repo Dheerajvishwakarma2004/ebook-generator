@@ -87,7 +87,7 @@
 - **Status:** ✅ FULLY IMPLEMENTED
 - **Location:** Template Builder → Method Selection → LaTeX Code Path
 - **COMPONENTS CREATED:**
-  - LaTeX Parser (`lib/latex-parser.ts`) - Converts LaTeX to template structure
+  - LaTeX Parser (`lib/latex.ts`) - Converts LaTeX to template structure
   - Template Builder Update (`app/template-builder/page.tsx`) - Added LaTeX input method
 - **IMPLEMENTED FEATURES:**
   - Method selection UI: Choose between Visual Builder or LaTeX Code

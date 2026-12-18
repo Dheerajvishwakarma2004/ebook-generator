@@ -52,7 +52,7 @@ export default function TemplateBuilderPage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [category, setCategory] = useState('General')
-  
+
   // Design step
   const [coverStyle, setCoverStyle] = useState<'classic' | 'modern' | 'bold' | 'elegant' | 'technical' | 'creative'>('classic')
   const [headingFont, setHeadingFont] = useState(FONTS.heading[0])
