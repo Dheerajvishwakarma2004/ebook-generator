@@ -6,5 +6,5 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   resolve: { alias: { '@': root } },
-  test: { include: ['tests/**/*.test.ts'], exclude: ['tests/e2e/**', 'node_modules/**'] },
+  test: { include: ['tests/**/*.test.ts'], exclude: ['tests/e2e/**', 'tests/rules/**', 'node_modules/**'] },
 })

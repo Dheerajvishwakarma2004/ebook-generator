@@ -24,3 +24,6 @@ playwright-report/
 
 # Custom backend SQLite database
 .data/
+
+# Firebase emulator logs
+*-debug.log
