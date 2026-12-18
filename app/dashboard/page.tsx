@@ -1,7 +1,7 @@
 'use client'
 
 import BackendSwitcher from '@/components/backend-switcher'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
@@ -19,6 +19,7 @@ export default function DashboardPage() {
   const [pending, setPending] = useState<Record<string, number>>({})
   const [hasDraft, setHasDraft] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const loggingOut = useRef(false)
   const [activeTab, setActiveTab] = useState<'projects' | 'templates'>('projects')
 
   useEffect(() => {
@@ -26,7 +27,8 @@ export default function DashboardPage() {
     if (authLoading) return
 
     if (!user) {
-      router.push('/login')
+      // After an explicit logout the handler sends the user home instead
+      if (!loggingOut.current) router.push('/login')
       return
     }
 
@@ -74,10 +76,12 @@ export default function DashboardPage() {
   }
 
   const handleLogout = async () => {
+    loggingOut.current = true
     try {
       await logOut()
       router.push('/')
     } catch (error) {
+      loggingOut.current = false
       console.error('Logout error:', error)
     }
   }
