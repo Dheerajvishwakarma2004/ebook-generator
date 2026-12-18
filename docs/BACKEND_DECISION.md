@@ -2,7 +2,7 @@
 
 ## Current state
 
-The app has two backends behind one interface. You can switch between them from the navigation (Firebase or Built-in), and the choice is remembered in the browser.
+The app has two backends behind one interface. You choose between them with the `NEXT_PUBLIC_BACKEND` environment variable (no UI switch).
 
 - **Firebase** (default): Firebase Auth and Firestore, accessed from the browser, protected by `firestore.rules`.
 - **Built-in**: a SQLite database and route handlers under `/api/backend`, with its own accounts and sessions. It is a scoped version of what the earlier verdict below called a large job.

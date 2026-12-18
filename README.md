@@ -5,7 +5,7 @@ A web app for writing ebooks from templates and for creating and sharing templat
 ## Features
 
 - Email/password and Google sign-in with onboarding (Google is Firebase only)
-- Switch between the Firebase backend and a built-in SQLite backend from the navigation (no data migration between them, see [docs/BACKEND_DECISION.md](docs/BACKEND_DECISION.md))
+- Choose the Firebase backend or a built-in SQLite backend with the `NEXT_PUBLIC_BACKEND` environment variable (code and env only, no UI switch, no data migration between them, see [docs/BACKEND_DECISION.md](docs/BACKEND_DECISION.md))
 - Six built-in templates and a community template library
 - Editor with live preview, autosaved drafts, saved projects, and a layout editor for cover and chapter heading positions
 - Template builder: visual, LaTeX (safe subset), or premium document import (`.txt`, `.md`)

@@ -25,6 +25,7 @@
 // | suggestions update: creator, pending only         | POST templates/:id/suggestions/:sid/resolve | one transaction with the template patch |
 // | suggestions delete: suggester, pending only       | DELETE templates/:id/suggestions/:sid   | |
 // | revenue: read-only for creator                    | (not stored; estimated client side)     | |
+import { getBackend } from '@/lib/backend/provider'
 import type { SQLOutputValue } from 'node:sqlite'
 import { getDb, transaction } from './db'
 import { rateLimit } from './rate-limit'
@@ -834,6 +835,11 @@ function respond(data: unknown, status: number, cookies: string[], headers: Reco
 }
 
 export async function handleBackendRequest(request: Request): Promise<Response> {
+  // The server follows the same NEXT_PUBLIC_BACKEND switch as the client. Respond with a
+  // generic 404 when the built-in backend is not the configured one.
+  if (getBackend() !== 'custom') {
+    return Response.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+  }
   const cookies: string[] = []
   try {
     const url = new URL(request.url)

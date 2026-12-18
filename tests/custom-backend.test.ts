@@ -6,7 +6,9 @@ import path from 'node:path'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ebook-backend-'))
 process.env.CUSTOM_DB_PATH = path.join(dir, 'test.db')
+process.env.NEXT_PUBLIC_BACKEND = 'custom'
 
+import { getBackend, parseBackend } from '@/lib/backend/provider'
 import { handleBackendRequest } from '@/lib/server/api'
 import { closeDb, getDb } from '@/lib/server/db'
 import { resetRateLimits } from '@/lib/server/rate-limit'
@@ -550,5 +552,43 @@ describe('misc', () => {
     expect((await c.call('GET', 'nope')).status).toBe(404)
     const res = await c.call('GET', 'auth/login')
     expect(res.status).toBe(405)
+  })
+})
+
+describe('backend selection', () => {
+  it('parses NEXT_PUBLIC_BACKEND and falls back to firebase', () => {
+    expect(parseBackend('custom')).toBe('custom')
+    expect(parseBackend('firebase')).toBe('firebase')
+    expect(parseBackend(undefined)).toBe('firebase')
+    expect(parseBackend('')).toBe('firebase')
+    expect(parseBackend('Custom')).toBe('firebase')
+    expect(parseBackend('nope')).toBe('firebase')
+  })
+
+  it('getBackend reads the env and ignores localStorage', () => {
+    const g = globalThis as { window?: unknown }
+    const prev = g.window
+    g.window = { localStorage: { getItem: () => 'firebase' } }
+    try {
+      expect(getBackend()).toBe('custom')
+    } finally {
+      if (prev === undefined) delete g.window
+      else g.window = prev
+    }
+  })
+
+  it('answers 404 JSON for every method when the backend is firebase', async () => {
+    process.env.NEXT_PUBLIC_BACKEND = 'firebase'
+    try {
+      for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+        const res = await handleBackendRequest(new Request('http://localhost/api/backend/health', { method }))
+        expect(res.status).toBe(404)
+        expect(await res.json()).toEqual({ error: 'Not found' })
+      }
+    } finally {
+      process.env.NEXT_PUBLIC_BACKEND = 'custom'
+    }
+    const ok = await handleBackendRequest(new Request('http://localhost/api/backend/health'))
+    expect(ok.status).toBe(200)
   })
 })

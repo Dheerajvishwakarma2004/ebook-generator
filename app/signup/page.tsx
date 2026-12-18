@@ -6,8 +6,7 @@ import Link from 'next/link'
 import { signUp, signInWithGoogle, getAuthErrorMessage, getUserProfile, supportsGoogleSignIn } from '@/lib/auth'
 import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
-import BackendSwitcher from '@/components/backend-switcher'
-import { useBackend } from '@/lib/backend/provider'
+import { getBackend } from '@/lib/backend/provider'
 import FirebaseConfigNotice from '@/components/firebase-config-notice'
 
 export default function SignUpPage() {
@@ -77,13 +76,12 @@ export default function SignUpPage() {
   }
 
   const isLoading = loading || googleLoading
-  const [backend] = useBackend()
+  const backend = getBackend()
   const showGoogle = supportsGoogleSignIn(backend)
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-md">
-        <BackendSwitcher className="mb-4 justify-end" />
         {/* Back to home */}
         <Link
           href="/"
