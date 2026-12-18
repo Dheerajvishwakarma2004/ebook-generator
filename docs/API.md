@@ -59,3 +59,33 @@ curl -s -X POST http://localhost:3000/api/compile-ebook \
 
 - There is no rate limiting. Put the app behind your host's limits if you expose it widely.
 - The validation code is `lib/compile-validate.ts`; the renderer is `app/api/compile-ebook/route.ts`.
+
+# API: built-in backend
+
+Used only when the Built-in backend is selected. Everything is under `/api/backend/` and handled by `lib/server/api.ts`. Bodies are JSON. Errors are `{ "error": "<message>", "code": "<firebase style code>" }`.
+
+Authentication is the `ebook_session` httpOnly cookie. For `POST`, `PUT`, `PATCH` and `DELETE`, send the `ebook_csrf` cookie value in an `x-csrf-token` header (`GET /api/backend/csrf` sets it), from an allowed Origin. Rate limited calls return 429 with `Retry-After`.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET health` | `{ ok: true, backend: "custom" }` |
+| `GET csrf` | Returns `{ csrfToken }` and sets the cookie if missing |
+| `POST auth/signup` | Create account and session |
+| `POST auth/login` | Start session |
+| `POST auth/logout` | End session |
+| `GET auth/me` | Current user |
+| `POST auth/password-reset-request` | Always `{ ok: true }`. Stores nothing, sends no email, and there is no confirm endpoint |
+| `GET`, `PATCH users/:uid` | Own profile (whitelisted fields) |
+| `GET`, `POST templates` | List visible templates, create |
+| `GET`, `PATCH`, `DELETE templates/:id` | Read, update (creator), delete (creator, unpublished) |
+| `POST templates/:id/publish`, `POST templates/:id/unpublish` | Creator only |
+| `GET templates/:id/usage` | Usage logs (creator or user) |
+| `GET`, `POST projects` | List own, create (also counts template usage on the server) |
+| `GET`, `PATCH`, `DELETE projects/:id` | Own project |
+| `GET`, `PUT`, `DELETE drafts/me` | Own editor draft |
+| `GET suggestions/pending-counts` | Pending suggestions per own template |
+| `GET`, `POST templates/:id/suggestions` | List (own or creator), create |
+| `POST templates/:id/suggestions/:sid/resolve` | Creator approves or rejects |
+| `DELETE templates/:id/suggestions/:sid` | Suggester deletes a pending one |
+
+Authorization per route is listed in [SECURITY.md](./SECURITY.md#built-in-backend).

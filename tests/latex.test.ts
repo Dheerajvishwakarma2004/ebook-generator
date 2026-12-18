@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { parseLatex, latexToHtml, LATEX_SAMPLE } from '../lib/latex'
+import { parseLatex, latexToHtml, LATEX_SAMPLE, contentToHtml } from '../lib/latex'
+import { POST } from '../app/api/compile-ebook/route'
+import { templates } from '../lib/templates'
+import type { NextRequest } from 'next/server'
 
 describe('parseLatex', () => {
   it('extracts title, author and chapters from the sample', () => {
@@ -66,6 +69,57 @@ describe('malformed environment names', () => {
   it('does not throw on regex metacharacters', () => {
     for (const name of ['a(', 'a+', 'a|b', 'a[', 'a\\', '.*']) {
       expect(() => parseLatex(`\\begin{${name}}x\\end{${name}}`)).not.toThrow()
+    }
+  })
+})
+
+describe('contentToHtml lists', () => {
+  it('turns "- " and "* " lines into an itemize list', () => {
+    expect(contentToHtml('Intro:\n- one\n* two')).toBe('<p>Intro:</p>\n<ul><li>one</li><li>two</li></ul>')
+  })
+
+  it('turns "1. " lines into an enumerate list and keeps the start number', () => {
+    expect(contentToHtml('1. first\n2. second')).toBe('<ol><li>first</li><li>second</li></ol>')
+    expect(contentToHtml('3) third\n4) fourth')).toBe('<ol start="3"><li>third</li><li>fourth</li></ol>')
+  })
+
+  it('keeps paragraphs, line breaks and escapes HTML', () => {
+    expect(contentToHtml('a\nb\n\n<script>x</script>')).toBe('<p>a<br/>b</p>\n<p>&lt;script&gt;x&lt;/script&gt;</p>')
+    expect(contentToHtml('- <b>x</b>')).toBe('<ul><li>&lt;b&gt;x&lt;/b&gt;</li></ul>')
+  })
+
+  it('does not treat hyphenated words or negative numbers as list items', () => {
+    expect(contentToHtml('-5 degrees\nwell-known')).toBe('<p>-5 degrees<br/>well-known</p>')
+  })
+})
+
+describe('compile route renders lists for every template', () => {
+  const content = 'Steps:\n- Preheat\n* Mix\n\n1. Bake\n2. Serve'
+  const compile = async (templateId: string) => {
+    const req = new Request('http://localhost/api/compile-ebook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'T', author: 'A', templateId, chapters: [{ id: '1', title: 'C', content }] }),
+    })
+    const res = await POST(req as unknown as NextRequest)
+    return ((await res.json()) as { html: string }).html
+  }
+
+  for (const id of ['cookbook', 'self-help-workbook', 'study-guide', 'whitepaper', ...templates.map((t) => t.id)]) {
+    it(`renders itemize and enumerate for ${id}`, async () => {
+      const html = await compile(id)
+      expect(html).toContain('<ul><li>Preheat</li><li>Mix</li></ul>')
+      expect(html).toContain('<ol><li>Bake</li><li>Serve</li></ol>')
+      expect(html).not.toContain('- Preheat')
+    })
+  }
+
+  it('renders the built-in sample lists (cookbook ingredients, study guide key terms)', async () => {
+    for (const id of ['cookbook', 'study-guide', 'whitepaper']) {
+      const tpl = templates.find((t) => t.id === id)!
+      const html = contentToHtml(tpl.defaultContent.chapters.map((c) => c.content).join('\n\n'))
+      expect(html).toContain('<ul><li>')
+      expect(html).not.toMatch(/<p>[^<]*- /)
     }
   })
 })

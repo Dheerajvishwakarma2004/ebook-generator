@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { templates } from "@/lib/templates";
 import { validateCompileRequest, type CompileInput } from "@/lib/compile-validate";
+import { contentToHtml } from "@/lib/latex";
 
 function esc(text: string): string {
   return text
@@ -9,19 +10,6 @@ function esc(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-}
-
-function nl2p(text: string): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split(/\n{2,}/)
-    .map((block) => {
-      const t = block.trim();
-      if (!t) return "";
-      return `<p>${esc(t).replace(/\n/g, "<br/>")}</p>`;
-    })
-    .filter(Boolean)
-    .join("\n");
 }
 
 /* ================================================================
@@ -206,7 +194,7 @@ function buildHtml(data: CompileInput): string {
         <h2 class="ch-title">${esc(ch.title)}</h2>
         <div class="ch-rule"></div>
       </div>
-      <div class="chapter-body">${nl2p(ch.content)}</div>
+      <div class="chapter-body">${contentToHtml(ch.content)}</div>
       <div class="page-footer">${esc(data.title)} &mdash; ${i + 1}</div>
     </div>`
     )
@@ -220,7 +208,7 @@ function buildHtml(data: CompileInput): string {
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@400;600&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,700;1,400&family=Nunito:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet"/>
 <style>
 /* ===== RESET & BASE ===== */
 *{margin:0;padding:0;box-sizing:border-box}
@@ -230,6 +218,7 @@ body{
   color:#1a1a1a;
   background:#e8e8e8;
   line-height:1.75;
+  overflow-wrap:anywhere;
   -webkit-font-smoothing:antialiased;
 }
 
@@ -396,6 +385,12 @@ body{
   text-align:justify;
   hyphens:auto;
 }
+.chapter-body ul,.chapter-body ol{
+  margin:0 0 0.85rem;padding-left:1.4rem;
+}
+.chapter-body li{margin-bottom:0.25rem}
+.chapter-body ul{list-style:disc}
+.chapter-body ol{list-style:decimal}
 .page-footer{
   position:absolute;bottom:0.5in;left:0.75in;right:0.75in;
   text-align:center;

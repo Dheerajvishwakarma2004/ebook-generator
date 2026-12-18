@@ -9,7 +9,7 @@ Next.js (App Router) front end, Firebase Auth and Firestore for accounts and dat
 | `/` | `app/page.tsx` | Landing page and built-in template picker. Starting a template sends signed-out users to `/login` and keeps the template choice |
 | `/login`, `/signup` | `app/login`, `app/signup` | Email/password and Google sign-in. Honour `?redirect=` (same-origin paths only, see `lib/redirect.ts`) |
 | `/onboarding` | `app/onboarding/page.tsx` | First-run profile step. Records `premiumInterest` only, never grants premium |
-| `/dashboard` | `app/dashboard/page.tsx` | Projects (open, delete, resume draft), published templates, estimated earnings, pending suggestion badges |
+| `/dashboard` | `app/dashboard/page.tsx` | Projects (open, delete, resume draft), published templates, pending suggestion badges |
 | `/library` | `app/library/page.tsx` | Browse and search published community templates and built-ins |
 | `/library/[id]` | `app/library/[id]/page.tsx` | Template detail, "Use this template", suggestion form for non-creators |
 | `/editor` | `app/editor/page.tsx` | Chapter editor, live preview, layout editor, compile and print |
@@ -27,9 +27,23 @@ Next.js (App Router) front end, Firebase Auth and Firestore for accounts and dat
 
 The first "Save & Compile" creates the `userProjects` document (and records template usage for community templates). Later saves update it. The editor autosaves a draft every 30 seconds; the draft is cleared once the project exists.
 
+## Backends
+
+`lib/backend/provider.ts` picks the active backend (`getBackend`, `setBackend`, `useBackend`): the `NEXT_PUBLIC_BACKEND` default (`firebase` or `custom`), overridden by `localStorage` key `ebook.backend`. `lib/auth.ts`, `lib/auth-context.tsx` and `lib/firestore.ts` (the file name is historical) are facades that dispatch to `lib/backend/firebase` or `lib/backend/custom`, which share the interface in `lib/backend/types.ts`.
+
+| | Firebase | Built-in |
+| --- | --- | --- |
+| Where it runs | Browser to Firebase | Browser to `/api/backend/[...path]` (`app/api/backend/[...path]/route.ts`), handled by `lib/server/api.ts` |
+| Storage | Firestore | SQLite file (`CUSTOM_DB_PATH`, default `.data/ebook.db`) via `node:sqlite` (`lib/server/db.ts`) |
+| Auth | Firebase Auth (email, Google) | scrypt passwords, session cookie, CSRF (`lib/server/security.ts`). No Google sign-in |
+| Authorization | `firestore.rules` | Route handlers, mapped in [SECURITY.md](./SECURITY.md#built-in-backend) |
+| Abuse limits | Firebase quotas | In-memory rate limit (`lib/server/rate-limit.ts`) |
+
+`components/backend-switcher.tsx` is the navigation switch. Switching signs out, stores the choice and reloads. Data is not shared between backends. Limits are in [BACKEND_DECISION.md](./BACKEND_DECISION.md).
+
 ## Auth flow
 
-1. `AuthProvider` (`lib/auth-context.tsx`) subscribes to Firebase Auth and loads `users/{uid}`.
+1. `AuthProvider` (`lib/auth-context.tsx`) subscribes to the active backend (Firebase Auth, or `GET /api/backend/auth/me` for the built-in one) and loads the user profile. The steps below describe the Firebase flow; the built-in backend enforces the same values on the server.
 2. Sign-up creates `users/{uid}` with `accountType: 'free'`, `tier: 'standard'`, `totalEarnings: 0` (the only values the rules allow on create).
 3. The dashboard sends users whose `onboardingCompleted` is `false` to `/onboarding`, and sign-in and sign-up forward the original target in `?redirect=`.
 4. After onboarding the user lands on the redirect target or `/dashboard`.
@@ -51,11 +65,11 @@ Built-in templates live in `lib/templates.ts` and are not in Firestore. `UserPro
 
 Indexes are in `firestore.indexes.json`. Rules are in `firestore.rules` and are described in [SECURITY.md](./SECURITY.md).
 
-### Template usage and revenue estimate
+### Template usage and revenue share
 
 Using a community template runs one batched write: create the project, create the usage log, and increment `usageCount` by 1. The rules require all three together, so each project counts once and creators cannot change their own counter.
 
-The dashboard shows `usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100` (`lib/revenue.ts`, default 0.05 USD per use). It is labelled an estimate. There is no ad network and nothing is paid out. The creator share is capped at 70 percent (`MAX_REVENUE_SHARE`; the default is 30, `DEFAULT_REVENUE_SHARE`) in the UI, `publishTemplate`, and the rules.
+Publishing stores a fixed creator revenue share of 30 percent (`DEFAULT_REVENUE_SHARE` in `lib/revenue.ts`). `publishTemplate` and the rules still accept 0 to 70 percent (`MAX_REVENUE_SHARE`) so older templates stay valid. Payouts are a future implementation: there is no ad network and nothing is paid out. `estimateEarnings` (`usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100`) remains for the backend revenue summary but is not shown in the UI.
 
 ## Compile pipeline
 
@@ -96,4 +110,4 @@ Non-creators send a suggestion (title, description, free-text changes, optional 
 
 ## Tests
 
-`pnpm test` runs vitest tests in `tests/` for the LaTeX reader, document import, suggestion patches, and compile validation.
+`pnpm test` runs vitest tests in `tests/` for the LaTeX reader, document import, suggestion patches, compile validation, templates and the built-in backend. `pnpm test:rules` runs `firestore.rules` on the emulator. `pnpm test:e2e` runs Playwright against a build with the built-in backend (see [SETUP.md](./SETUP.md#tests)).

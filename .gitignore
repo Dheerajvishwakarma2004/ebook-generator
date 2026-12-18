@@ -19,3 +19,11 @@ next-env.d.ts
 
 # Agent task state (internal, keep out of the public repo)
 .agents/
+test-results/
+playwright-report/
+
+# Custom backend SQLite database
+.data/
+
+# Firebase emulator logs
+*-debug.log

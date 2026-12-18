@@ -1,5 +1,6 @@
 'use client'
 
+import BackendSwitcher from '@/components/backend-switcher'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -74,11 +75,12 @@ export default function LibraryPage() {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
           <Link href="/" className="text-lg font-bold text-foreground hover:text-accent">
             eBook Generator
           </Link>
-          <nav className="flex items-center gap-3">
+          <nav className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <BackendSwitcher />
             {isAuthenticated ? (
               <Button variant="outline" className="bg-transparent" onClick={() => router.push('/dashboard')}>
                 Dashboard
@@ -97,7 +99,7 @@ export default function LibraryPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
         <h1 className="text-3xl font-bold text-foreground">Template library</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           Use any template for your own book. Templates made by other users can be used but not edited or

@@ -3,9 +3,12 @@
 import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { signUp, signInWithGoogle, getAuthErrorMessage, getUserProfile } from '@/lib/auth'
+import { signUp, signInWithGoogle, getAuthErrorMessage, getUserProfile, supportsGoogleSignIn } from '@/lib/auth'
 import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
+import BackendSwitcher from '@/components/backend-switcher'
+import { useBackend } from '@/lib/backend/provider'
+import FirebaseConfigNotice from '@/components/firebase-config-notice'
 
 export default function SignUpPage() {
   const router = useRouter()
@@ -74,10 +77,13 @@ export default function SignUpPage() {
   }
 
   const isLoading = loading || googleLoading
+  const [backend] = useBackend()
+  const showGoogle = supportsGoogleSignIn(backend)
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-md">
+        <BackendSwitcher className="mb-4 justify-end" />
         {/* Back to home */}
         <Link
           href="/"
@@ -89,7 +95,7 @@ export default function SignUpPage() {
           Back to templates
         </Link>
 
-        <div className="rounded-xl border border-border bg-card p-8">
+        <div className="rounded-xl border border-border bg-card p-6 sm:p-8">
           <div className="mb-8 text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent">
               <svg className="h-6 w-6 text-accent-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -102,6 +108,7 @@ export default function SignUpPage() {
             </p>
           </div>
 
+          <FirebaseConfigNotice />
           {/* Error */}
           {error && (
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -112,6 +119,8 @@ export default function SignUpPage() {
             </div>
           )}
 
+          {showGoogle && (
+            <>
           {/* Google Sign-Up */}
           <Button
             onClick={handleGoogleSignUp}
@@ -138,6 +147,8 @@ export default function SignUpPage() {
             <span className="text-xs text-muted-foreground">or sign up with email</span>
             <div className="h-px flex-1 bg-border" />
           </div>
+            </>
+          )}
 
           <form onSubmit={handleSignUp} className="space-y-4">
             <div>

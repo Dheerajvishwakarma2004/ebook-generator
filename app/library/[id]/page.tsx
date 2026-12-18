@@ -18,7 +18,7 @@ export default function LibraryDetailPage() {
   const router = useRouter()
   const params = useParams()
   const id = params.id as string
-  const { firebaseUser, userProfile, loading: authLoading } = useAuth()
+  const { user, userProfile, loading: authLoading } = useAuth()
 
   const [resolved, setResolved] = useState<ResolvedTemplate | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'signin'>('loading')
@@ -49,7 +49,7 @@ export default function LibraryDetailPage() {
           setState('ready')
         } else {
           // Community templates are only readable when signed in
-          setState(firebaseUser ? 'missing' : /^[A-Za-z0-9]{10,40}$/.test(id) ? 'signin' : 'missing')
+          setState(user ? 'missing' : /^[A-Za-z0-9]{10,40}$/.test(id) ? 'signin' : 'missing')
         }
       } catch {
         if (!cancelled) setState('missing')
@@ -59,18 +59,18 @@ export default function LibraryDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [id, authLoading, firebaseUser])
+  }, [id, authLoading, user])
 
   const isUser = resolved?.source === 'user'
   const tpl = resolved?.template ?? null
   const community = isUser ? (tpl as Template) : null
-  const isCreator = !!(firebaseUser && community && community.creatorId === firebaseUser.uid)
-  const canSuggest = !!(firebaseUser && community && !isCreator && community.isPublished)
+  const isCreator = !!(user && community && community.creatorId === user.uid)
+  const canSuggest = !!(user && community && !isCreator && community.isPublished)
 
   const loadMine = useCallback(async () => {
-    if (!firebaseUser || !resolved || resolved.source !== 'user') return
-    setMine(await getMySuggestions(resolved.id, firebaseUser.uid))
-  }, [firebaseUser, resolved])
+    if (!user || !resolved || resolved.source !== 'user') return
+    setMine(await getMySuggestions(resolved.id, user.uid))
+  }, [user, resolved])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load the user's own suggestions once the template is known
@@ -79,14 +79,14 @@ export default function LibraryDetailPage() {
 
   const handleUse = async () => {
     if (!resolved) return
-    if (!firebaseUser) {
+    if (!user) {
       router.push(`/login?redirect=${encodeURIComponent(`/library/${id}`)}`)
       return
     }
     setError('')
     setStarting(true)
     try {
-      const projectId = await startProjectFromTemplate(firebaseUser.uid, resolved)
+      const projectId = await startProjectFromTemplate(user.uid, resolved)
       router.push(`/editor?project=${projectId}`)
     } catch (err) {
       console.error(err)
@@ -97,7 +97,7 @@ export default function LibraryDetailPage() {
 
   const handleSuggest = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!firebaseUser || !community) return
+    if (!user || !community) return
     setError('')
     setSent('')
     setSending(true)
@@ -111,7 +111,7 @@ export default function LibraryDetailPage() {
       }
       await createSuggestion(
         community,
-        { uid: firebaseUser.uid, displayName: userProfile?.displayName ?? firebaseUser.displayName },
+        { uid: user.uid, displayName: userProfile?.displayName ?? user.displayName },
         { title: sTitle, description: sDescription, changes: sChanges, patch }
       )
       setSent('Suggestion sent. The creator can approve or reject it.')
@@ -204,7 +204,7 @@ export default function LibraryDetailPage() {
                 disabled={starting}
                 className="w-full bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-50"
               >
-                {starting ? 'Creating project...' : firebaseUser ? 'Use this template' : 'Sign in to use'}
+                {starting ? 'Creating project...' : user ? 'Use this template' : 'Sign in to use'}
               </Button>
               <p className="mt-2 text-xs text-muted-foreground">
                 Creates a project in your account. You can change the text and, in the Layout tab, the position of
@@ -226,7 +226,7 @@ export default function LibraryDetailPage() {
                 <p className="mt-1 text-xs text-muted-foreground">
                   Only the creator can edit or publish this template. Your suggestion is applied only if they approve it.
                 </p>
-                {!firebaseUser ? (
+                {!user ? (
                   <Button variant="outline" className="mt-3 w-full bg-transparent" onClick={handleUse}>
                     Sign in to suggest
                   </Button>
@@ -257,7 +257,7 @@ export default function LibraryDetailPage() {
                     <Button type="submit" disabled={sending} className="w-full">
                       {sending ? 'Sending...' : 'Send suggestion'}
                     </Button>
-                    {sent && <p className="text-xs text-green-700" role="status">{sent}</p>}
+                    {sent && <p className="text-xs text-green-400" role="status">{sent}</p>}
                   </form>
                 ) : (
                   <p className="mt-3 text-xs text-muted-foreground">Suggestions are only open for published templates.</p>

@@ -3,9 +3,12 @@
 import React, { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage, getUserProfile } from '@/lib/auth'
+import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage, getUserProfile, supportsGoogleSignIn, supportsPasswordReset } from '@/lib/auth'
 import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
+import BackendSwitcher from '@/components/backend-switcher'
+import { useBackend } from '@/lib/backend/provider'
+import FirebaseConfigNotice from '@/components/firebase-config-notice'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -83,10 +86,14 @@ export default function LoginPage() {
   }
 
   const isLoading = loading || googleLoading
+  const [backend] = useBackend()
+  const showGoogle = supportsGoogleSignIn(backend)
+  const canReset = supportsPasswordReset(backend)
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-md">
+        <BackendSwitcher className="mb-4 justify-end" />
         {/* Back to home */}
         <Link
           href="/"
@@ -98,7 +105,7 @@ export default function LoginPage() {
           Back to templates
         </Link>
 
-        <div className="rounded-xl border border-border bg-card p-8">
+        <div className="rounded-xl border border-border bg-card p-6 sm:p-8">
           <div className="mb-8 text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent">
               <svg className="h-6 w-6 text-accent-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -111,6 +118,7 @@ export default function LoginPage() {
             </p>
           </div>
 
+          <FirebaseConfigNotice />
           {/* Status messages */}
           {error && (
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -129,6 +137,8 @@ export default function LoginPage() {
             </div>
           )}
 
+          {showGoogle && (
+            <>
           {/* Google Sign-In */}
           <Button
             onClick={handleGoogleSignIn}
@@ -155,9 +165,11 @@ export default function LoginPage() {
             <span className="text-xs text-muted-foreground">or sign in with email</span>
             <div className="h-px flex-1 bg-border" />
           </div>
+            </>
+          )}
 
           {/* Password Reset Modal */}
-          {showReset ? (
+          {showReset && canReset ? (
             <form onSubmit={handleResetPassword} className="space-y-4">
               <p className="text-sm text-muted-foreground">
                 Enter your email and we will send you a link to reset your password.
@@ -215,16 +227,20 @@ export default function LoginPage() {
                   <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Password
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowReset(true)
-                      setResetEmail(email)
-                    }}
-                    className="text-xs text-accent hover:text-accent/80"
-                  >
-                    Forgot password?
-                  </button>
+                  {canReset ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowReset(true)
+                        setResetEmail(email)
+                      }}
+                      className="text-xs text-accent hover:text-accent/80"
+                    >
+                      Forgot password?
+                    </button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Password reset is not available on this backend</span>
+                  )}
                 </div>
                 <input
                   type="password"

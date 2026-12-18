@@ -13,7 +13,7 @@ import {
   getTemplateSuggestions,
   resolveSuggestion,
 } from '@/lib/firestore'
-import { MAX_REVENUE_SHARE, REVENUE_ESTIMATE_LABEL, AD_REVENUE_PER_USE_USD, estimateEarnings } from '@/lib/revenue'
+import { DEFAULT_REVENUE_SHARE, REVENUE_PERK_NOTE } from '@/lib/revenue'
 import { sanitizePatch, describePatch } from '@/lib/suggestion-patch'
 import { Button } from '@/components/ui/button'
 import type { Template, TemplateSuggestion } from '@/lib/types'
@@ -21,13 +21,12 @@ import type { Template, TemplateSuggestion } from '@/lib/types'
 export default function TemplateEditPage() {
   const router = useRouter()
   const params = useParams()
-  const { firebaseUser, loading: authLoading } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const templateId = params.id as string
 
   const [template, setTemplate] = useState<Template | null>(null)
   const [loading, setLoading] = useState(true)
   const [publishing, setPublishing] = useState(false)
-  const [revenuePercentage, setRevenuePercentage] = useState(30)
   const [tags, setTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState('')
   const [error, setError] = useState('')
@@ -38,7 +37,7 @@ export default function TemplateEditPage() {
   useEffect(() => {
     // Wait for auth to resolve; otherwise a page refresh bounces signed-in users to /login
     if (authLoading) return
-    if (!firebaseUser) {
+    if (!user) {
       router.replace(`/login?redirect=${encodeURIComponent(`/template/${templateId}/edit`)}`)
       return
     }
@@ -50,15 +49,14 @@ export default function TemplateEditPage() {
           setError('Template not found')
           return
         }
-        if (tmpl.creatorId !== firebaseUser.uid) {
+        if (tmpl.creatorId !== user.uid) {
           // Only the creator can edit or publish. Everyone else gets the read-only library page.
           router.replace(`/library/${templateId}`)
           return
         }
         setTemplate(tmpl)
-        setRevenuePercentage(Math.min(tmpl.revenuePercentage, MAX_REVENUE_SHARE))
         setTags(tmpl.tags || [])
-        setSuggestions(await getTemplateSuggestions(templateId, firebaseUser.uid))
+        setSuggestions(await getTemplateSuggestions(templateId, user.uid))
       } catch {
         setError('Failed to load template')
       } finally {
@@ -67,7 +65,7 @@ export default function TemplateEditPage() {
     }
 
     loadTemplate()
-  }, [firebaseUser, authLoading, templateId, router])
+  }, [user, authLoading, templateId, router])
 
   const handleAddTag = () => {
     if (tagInput.trim() && !tags.includes(tagInput.trim())) {
@@ -87,11 +85,10 @@ export default function TemplateEditPage() {
     setPublishing(true)
 
     try {
-      if (!Number.isFinite(revenuePercentage)) throw new Error('Enter a revenue share between 0 and ' + MAX_REVENUE_SHARE)
       await updateTemplate(templateId, { tags })
-      await publishTemplate(templateId, revenuePercentage)
+      await publishTemplate(templateId, DEFAULT_REVENUE_SHARE)
       setSuccess('Template published. It now appears in the library.')
-      setTemplate({ ...template, isPublished: true, revenuePercentage, tags })
+      setTemplate({ ...template, isPublished: true, revenuePercentage: DEFAULT_REVENUE_SHARE, tags })
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to publish'
       setError(message)
@@ -172,15 +169,15 @@ export default function TemplateEditPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-4xl px-6 py-12">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground">{template.name}</h1>
           <p className="mt-2 text-muted-foreground">{template.description}</p>
           <div className="mt-4 flex items-center gap-3">
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
               template.isPublished
-                ? 'bg-green-500/10 text-green-700'
-                : 'bg-yellow-500/10 text-yellow-700'
+                ? 'bg-green-500/10 text-green-400'
+                : 'bg-yellow-500/10 text-yellow-400'
             }`}>
               {template.isPublished ? '✓ Published' : 'Draft'}
             </span>
@@ -197,7 +194,7 @@ export default function TemplateEditPage() {
         )}
 
         {success && (
-          <div className="mb-6 rounded-lg bg-green-500/10 p-4 text-sm text-green-700">
+          <div className="mb-6 rounded-lg bg-green-500/10 p-4 text-sm text-green-400">
             {success}
           </div>
         )}
@@ -300,12 +297,9 @@ export default function TemplateEditPage() {
               {template.isPublished ? (
                 <>
                 <div className="rounded-lg bg-green-500/10 p-4">
-                  <p className="text-sm font-semibold text-green-700">Published</p>
+                  <p className="text-sm font-semibold text-green-400">Published</p>
                   <p className="text-xs text-green-600 mt-1">
-                    Your template is live in the library. Revenue share: {template.revenuePercentage}%.
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Estimated earnings so far: ${estimateEarnings(template.usageCount, template.revenuePercentage).toFixed(2)} ({REVENUE_ESTIMATE_LABEL.toLowerCase()})
+                    Your template is live in the library.
                   </p>
                   <Link href={`/library/${template.id}`} className="mt-2 block text-xs font-medium text-accent hover:underline">
                     View in library
@@ -317,25 +311,6 @@ export default function TemplateEditPage() {
                 </>
               ) : (
                 <>
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-                      Revenue Share (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max={MAX_REVENUE_SHARE}
-                      value={Number.isFinite(revenuePercentage) ? revenuePercentage : ''}
-                      onChange={(e) => setRevenuePercentage(Math.min(MAX_REVENUE_SHARE, parseInt(e.target.value)))}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Your share of the ad revenue attributed to each use, from 0 to {MAX_REVENUE_SHARE}% (platform cap).
-                      This is an estimate at about ${AD_REVENUE_PER_USE_USD.toFixed(2)} per use. Real ad payouts are not
-                      connected yet, so no money is paid out.
-                    </p>
-                  </div>
-
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                       Tags
@@ -377,6 +352,7 @@ export default function TemplateEditPage() {
                   >
                     {publishing ? 'Publishing...' : 'Publish Template'}
                   </Button>
+                  <p className="text-[11px] text-muted-foreground">{REVENUE_PERK_NOTE}</p>
                 </>
               )}
 

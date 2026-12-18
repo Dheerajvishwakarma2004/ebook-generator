@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import BackendSwitcher from '@/components/backend-switcher'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
-import { estimateEarnings } from '@/lib/revenue'
 import { getUserTemplates, getUserProjects, deleteUserProject, getPendingSuggestionCounts, getUserDraft } from '@/lib/firestore'
 import { logOut } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -12,21 +12,23 @@ import type { Template, UserProject } from '@/lib/types'
 
 export default function DashboardPage() {
   const router = useRouter()
-  const { firebaseUser, userProfile, loading: authLoading, refreshProfile } = useAuth()
+  const { user, userProfile, loading: authLoading, refreshProfile } = useAuth()
   const [templates, setTemplates] = useState<Template[]>([])
   const [projects, setProjects] = useState<UserProject[]>([])
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState<Record<string, number>>({})
   const [hasDraft, setHasDraft] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const loggingOut = useRef(false)
   const [activeTab, setActiveTab] = useState<'projects' | 'templates'>('projects')
 
   useEffect(() => {
     // Wait for auth to finish loading before checking
     if (authLoading) return
 
-    if (!firebaseUser) {
-      router.push('/login')
+    if (!user) {
+      // After an explicit logout the handler sends the user home instead
+      if (!loggingOut.current) router.push('/login')
       return
     }
 
@@ -42,10 +44,10 @@ export default function DashboardPage() {
       setLoading(true)
       try {
         const [userTemplates, userProjects, counts, draft] = await Promise.all([
-          getUserTemplates(firebaseUser.uid),
-          getUserProjects(firebaseUser.uid),
-          getPendingSuggestionCounts(firebaseUser.uid),
-          getUserDraft(firebaseUser.uid),
+          getUserTemplates(user.uid),
+          getUserProjects(user.uid),
+          getPendingSuggestionCounts(user.uid),
+          getUserDraft(user.uid),
         ])
         setTemplates(userTemplates)
         setProjects(userProjects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)))
@@ -60,7 +62,7 @@ export default function DashboardPage() {
 
     loadData()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the signed-in user or onboarding state changes
-  }, [firebaseUser, authLoading, router, userProfile?.onboardingCompleted])
+  }, [user, authLoading, router, userProfile?.onboardingCompleted])
 
   const handleDeleteProject = async (project: UserProject) => {
     if (!window.confirm(`Delete "${project.title}"? This cannot be undone.`)) return
@@ -74,10 +76,12 @@ export default function DashboardPage() {
   }
 
   const handleLogout = async () => {
+    loggingOut.current = true
     try {
       await logOut()
       router.push('/')
     } catch (error) {
+      loggingOut.current = false
       console.error('Logout error:', error)
     }
   }
@@ -93,33 +97,27 @@ export default function DashboardPage() {
     )
   }
 
-  if (!firebaseUser) {
+  if (!user) {
     return null
   }
-
-  const estimatedEarnings = templates
-    .filter((t) => t.isPublished)
-    .reduce((sum, t) => sum + estimateEarnings(t.usageCount, t.revenuePercentage), 0)
 
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="border-b border-border bg-card">
-        <div className="mx-auto max-w-7xl px-6 py-4">
-          <div className="flex items-center justify-between">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Welcome, {userProfile?.displayName}
               </p>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+              <BackendSwitcher />
               <div className="text-right">
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">
                   {userProfile?.accountType === 'premium' ? '⭐ Premium' : 'Free'}
-                </p>
-                <p className="text-sm font-semibold text-foreground">
-                  ${estimatedEarnings.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">est.</span>
                 </p>
               </div>
               <Link href="/library" className="text-sm font-medium text-muted-foreground hover:text-foreground">
@@ -251,7 +249,7 @@ export default function DashboardPage() {
             {templates.length === 0 ? (
               <div className="rounded-lg border border-border bg-card p-12 text-center">
                 <p className="text-sm text-muted-foreground">
-                  No templates yet. Create one and start earning!
+                  No templates yet. Create one and share it in the library.
                 </p>
                 <Link href="/template-builder">
                   <Button variant="outline" className="mt-4 bg-transparent">
@@ -281,19 +279,13 @@ export default function DashboardPage() {
                         </span>
                         <span className={`rounded-full px-2 py-1 ${
                           template.isPublished
-                            ? 'bg-green-500/10 text-green-700'
-                            : 'bg-yellow-500/10 text-yellow-700'
+                            ? 'bg-green-500/10 text-green-400'
+                            : 'bg-yellow-500/10 text-yellow-400'
                         }`}>
                           {template.isPublished ? 'Published' : 'Draft'}
                         </span>
                       </div>
                     </div>
-                    {template.isPublished && (
-                      <p className="mt-3 text-xs text-muted-foreground">
-                        {template.revenuePercentage}% revenue share, about $
-                        {estimateEarnings(template.usageCount, template.revenuePercentage).toFixed(2)} earned (estimate)
-                      </p>
-                    )}
                     <Link href={`/template/${template.id}/edit`} className="mt-3 inline-block text-xs font-medium text-accent hover:underline">
                       {template.isPublished ? 'Manage' : 'Edit and publish'}
                     </Link>

@@ -1,5 +1,7 @@
-// Revenue estimation. All figures are ESTIMATES, not payouts. No payment system
-// exists yet; real payouts would be computed server-side from ad network reports.
+// Revenue share is a fixed creator perk. Payouts are a FUTURE implementation:
+// no payment system exists and nothing is paid out today. Real payouts would be
+// computed server-side from ad network reports. Estimates below are kept for the
+// backend summary only and are not shown prominently in the UI.
 
 const parsed = Number(process.env.NEXT_PUBLIC_AD_REVENUE_PER_USE)
 
@@ -20,3 +22,6 @@ export function estimateEarnings(usageCount: number, revenuePercentage: number):
 // Enforced in the UI, in publishTemplate and in firestore.rules (keep all three in sync).
 export const MAX_REVENUE_SHARE = 70
 export const DEFAULT_REVENUE_SHARE = 30
+
+/** Short, low-key copy for the fixed revenue share perk. */
+export const REVENUE_PERK_NOTE = `Creator perk: a fixed ${DEFAULT_REVENUE_SHARE}% revenue share. Payouts are a future feature, nothing is paid out today.`

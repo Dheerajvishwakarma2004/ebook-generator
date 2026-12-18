@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 
 export default function OnboardingPage() {
   const router = useRouter()
-  const { firebaseUser, userProfile, loading: authLoading, refreshProfile } = useAuth()
+  const { user, userProfile, loading: authLoading, refreshProfile } = useAuth()
   const [bio, setBio] = useState('')
   const [accountType, setAccountType] = useState<'free' | 'premium'>('free') // 'premium' only records interest, see handleComplete
   const [loading, setLoading] = useState(false)
@@ -18,14 +18,14 @@ export default function OnboardingPage() {
   // Unauthenticated users go to sign-up; completed users skip onboarding.
   useEffect(() => {
     if (authLoading) return
-    if (!firebaseUser) {
+    if (!user) {
       router.replace('/signup')
       return
     }
     if (userProfile?.onboardingCompleted) {
       router.replace(resolveRedirect(new URLSearchParams(window.location.search)))
     }
-  }, [authLoading, firebaseUser, userProfile, router])
+  }, [authLoading, user, userProfile, router])
 
   if (authLoading) {
     return (
@@ -38,7 +38,7 @@ export default function OnboardingPage() {
     )
   }
 
-  if (!firebaseUser) {
+  if (!user) {
     return null // redirecting in effect
   }
 
@@ -49,7 +49,7 @@ export default function OnboardingPage() {
     try {
       // Premium cannot be self-assigned (rules forbid client writes to accountType).
       // The choice is stored as interest only; real upgrades need a server-side flow.
-      await updateUserProfile(firebaseUser.uid, {
+      await updateUserProfile(user.uid, {
         bio: bio.trim(),
         premiumInterest: accountType === 'premium',
         onboardingCompleted: true,
@@ -99,7 +99,7 @@ export default function OnboardingPage() {
                     <div>
                       <h3 className="font-semibold text-foreground">Free Creator</h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Create and use templates, earn revenue from your published templates
+                        Create and use templates, and publish your own to the library
                       </p>
                     </div>
                     <div
@@ -129,7 +129,7 @@ export default function OnboardingPage() {
                     <div>
                       <h3 className="font-semibold text-foreground">Premium Creator (coming soon)</h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        AI-powered template builder, advanced customization, higher revenue share. Registers your interest; premium is not active yet.
+                        AI-powered template builder and advanced customization. Registers your interest; premium is not active yet.
                       </p>
                     </div>
                     <div

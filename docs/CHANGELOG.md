@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: switchable backend fixes
+
+- Lines starting with `- `, `* ` or `1. ` now render as bullet or numbered lists in compiled books for every template (`contentToHtml` in `lib/latex.ts`).
+- The autosave indicator in the editor is visible on small screens.
+- Opening an older project or draft repairs duplicate or blank chapter ids and saves the fix.
+- A project whose community template was deleted still opens with its saved style.
+- Template accents are readable on the dark UI (Portfolio Lookbook gets `darkAccent`, others are lightened to 4.5:1). Print accents are unchanged.
+- Revenue share is now a fixed 30 percent creator perk with a short note on the publish page. Earnings estimates were removed from the dashboard and template pages. Payouts are a future implementation.
+- Added Firestore rules emulator tests (`pnpm test:rules`, needs Java).
+- Added a built-in backend (SQLite, scrypt, session cookies, CSRF, in-memory rate limit, server-side usage counting) under `/api/backend`, and a backend switch (Firebase or Built-in) in the navigation. Google sign-in is hidden on the built-in backend. Password reset on it is request only. There is no data migration between backends.
+- Added 18 Playwright browser tests (`pnpm test:e2e`). They found and fixed two bugs: logout from the dashboard landed on `/login`, and a missing-Firebase error was logged on every page of the built-in backend.
+- Rewrote `docs/BACKEND_DECISION.md`, and updated SETUP, ARCHITECTURE, SECURITY (rule to route mapping), API and FEATURES.
+
 ## Unreleased: full overhaul
 
 ### Tooling
@@ -18,6 +31,13 @@
 - LaTeX reader escapes all regex metacharacters in environment names; the builder no longer crashes on a parse error.
 - Approving a suggestion patches the template and updates the suggestion in one batch. `reviewedSuggestionIds` was removed.
 - Fixed the revenue constants description in `docs/ARCHITECTURE.md`.
+
+### Templates
+- 14 built-in templates (was 6 with near-identical looks): added Poetry Collection, Children's Story, Cookbook, Self-Help Workbook, Fantasy and Sci-Fi Saga, Whitepaper, Study Guide and Portfolio Lookbook. All appear on `/` and `/library` with category filters.
+- Refined the original six: distinct font pairings (Libre Baskerville, Inter, Merriweather, Playfair Display, Source Code Pro), original sample text, no `X%` placeholders.
+- Added Lora, Nunito and Cormorant Garamond to the compile output and preview font links.
+- Style values from legacy or malformed templates fall back per field to safe defaults (`sanitizeStyle`) instead of failing the compile call. Chapter ids are made unique when a project is started from a template. Long titles wrap instead of overflowing.
+- `tests/templates.test.ts` checks every built-in style against the compile validator, compiles every template (including special characters, emoji and CJK text), and covers empty chapters, missing subtitle, duplicate ids and unknown template ids. Added `vitest.config.mjs` with the `@` alias.
 
 ### Features
 - Template library (`/library`, `/library/[id]`) with a "Use this template" flow that creates a project and records usage in one batch.

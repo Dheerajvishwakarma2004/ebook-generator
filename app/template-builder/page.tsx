@@ -37,7 +37,7 @@ const ACCENT_BG: Record<string, string> = {
 
 export default function TemplateBuilderPage() {
   const router = useRouter()
-  const { firebaseUser, userProfile, loading: authLoading } = useAuth()
+  const { user, userProfile, loading: authLoading } = useAuth()
   const isPremium = userProfile?.accountType === 'premium'
   const [source, setSource] = useState<TemplateSource>('builder')
   const [latexSource, setLatexSource] = useState(LATEX_SAMPLE)
@@ -79,14 +79,14 @@ export default function TemplateBuilderPage() {
   }, [source, latexSource])
 
   useEffect(() => {
-    if (!authLoading && !firebaseUser) router.replace('/login?redirect=/template-builder')
-  }, [authLoading, firebaseUser, router])
+    if (!authLoading && !user) router.replace('/login?redirect=/template-builder')
+  }, [authLoading, user, router])
 
   if (authLoading) {
     return <div className="flex min-h-screen items-center justify-center">Loading...</div>
   }
 
-  if (!firebaseUser) {
+  if (!user) {
     return null // redirecting in effect
   }
 
@@ -160,7 +160,7 @@ export default function TemplateBuilderPage() {
 
     try {
       const templateData: Omit<Template, 'id' | 'createdAt' | 'updatedAt' | 'version'> = {
-        creatorId: firebaseUser.uid,
+        creatorId: user.uid,
         name: name.trim(),
         description: description.trim(),
         category,
@@ -171,7 +171,7 @@ export default function TemplateBuilderPage() {
         },
         accentColor,
         accentBg: ACCENT_BG[accentColor] ?? 'from-slate-900 to-slate-950',
-        creatorName: firebaseUser.displayName || 'Anonymous',
+        creatorName: user.displayName || 'Anonymous',
         source,
         ...(source === 'latex' ? { latex: latexSource } : {}),
         defaultContent: content,
@@ -181,7 +181,7 @@ export default function TemplateBuilderPage() {
         tags: [category],
       }
 
-      const templateId = await createTemplate(firebaseUser.uid, templateData)
+      const templateId = await createTemplate(user.uid, templateData)
       router.push(`/template/${templateId}/edit`)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create template'
@@ -193,11 +193,11 @@ export default function TemplateBuilderPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-4xl px-6 py-12">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground">Create Template</h1>
           <p className="mt-2 text-muted-foreground">
-            Design a template, publish it from the next page and earn an estimated share of ad revenue when others use it
+            Design a template, then publish it to the library from the next page
           </p>
         </div>
 
@@ -371,6 +371,9 @@ export default function TemplateBuilderPage() {
                 {COLORS.map((color) => (
                   <button
                     key={color}
+                    type="button"
+                    aria-label={`Accent color ${color}`}
+                    aria-pressed={accentColor === color}
                     onClick={() => setAccentColor(color)}
                     style={{ backgroundColor: color }}
                     className={`h-10 rounded-lg border-2 transition-all ${

@@ -5,6 +5,7 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
+import { getBackend } from '@/lib/backend/provider'
 import { getStorage, connectStorageEmulator } from 'firebase/storage'
 
 const firebaseConfig = {
@@ -20,8 +21,9 @@ export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
 )
 
-if (!isFirebaseConfigured) {
-  console.error(
+// Only complain when Firebase is the active backend; the built-in backend does not need it.
+if (!isFirebaseConfigured && getBackend() === 'firebase') {
+  console.warn(
     '[firebase] Missing NEXT_PUBLIC_FIREBASE_* environment variables. ' +
       'Copy .env.local.example to .env.local and fill in your Firebase project values.'
   )

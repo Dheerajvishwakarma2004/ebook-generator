@@ -451,3 +451,64 @@ Every garden begins with a \\textbf{plan}. Choose a \\textit{sunny} spot.
 Water early in the morning. Prices start at 5\\% off.
 \\end{document}
 `
+
+// ----- Chapter text to typeset HTML -----
+// Chapter content is plain text. Lines starting with "- " or "* " become an
+// itemize list (<ul>), lines starting with "1. " or "1) " an enumerate list (<ol>).
+// Everything else is grouped into paragraphs; single line breaks are kept.
+
+const BULLET_LINE = /^\s*[-*\u2022]\s+(.*)$/
+const NUMBER_LINE = /^\s*(\d{1,4})[.)]\s+(.*)$/
+
+type Block = { kind: 'p'; lines: string[] } | { kind: 'ul' | 'ol'; items: string[]; start: number }
+
+/** Converts plain chapter text to escaped HTML with paragraphs and lists. */
+export function contentToHtml(text: string): string {
+  const blocks: Block[] = []
+  let current: Block | null = null
+  const flush = () => {
+    if (current) blocks.push(current)
+    current = null
+  }
+
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.trimEnd()
+    if (!line.trim()) {
+      flush()
+      continue
+    }
+    const bullet = BULLET_LINE.exec(line)
+    const number = bullet ? null : NUMBER_LINE.exec(line)
+    if (bullet || number) {
+      const kind = bullet ? 'ul' : 'ol'
+      const item = bullet ? bullet[1] : number![2]
+      const cur = current as Block | null
+      if (cur && cur.kind === kind) {
+        cur.items.push(item)
+      } else {
+        flush()
+        current = { kind, items: [item], start: number ? Number(number[1]) : 1 }
+      }
+      continue
+    }
+    const cur = current as Block | null
+    if (cur && cur.kind === 'p') {
+      cur.lines.push(line.trim())
+    } else if (cur && /^\s{2,}/.test(raw)) {
+      // indented continuation of the previous list item
+      cur.items[cur.items.length - 1] += ' ' + line.trim()
+    } else {
+      flush()
+      current = { kind: 'p', lines: [line.trim()] }
+    }
+  }
+  flush()
+
+  return blocks
+    .map((b) => {
+      if (b.kind === 'p') return `<p>${b.lines.map(escapeHtml).join('<br/>')}</p>`
+      const start = b.kind === 'ol' && b.start !== 1 ? ` start="${b.start}"` : ''
+      return `<${b.kind}${start}>${b.items.map((it) => `<li>${escapeHtml(it.trim())}</li>`).join('')}</${b.kind}>`
+    })
+    .join('\n')
+}
