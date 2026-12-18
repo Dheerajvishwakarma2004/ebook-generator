@@ -193,7 +193,7 @@ export default function TemplateBuilderPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-4xl px-6 py-12">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground">Create Template</h1>
           <p className="mt-2 text-muted-foreground">
@@ -371,6 +371,9 @@ export default function TemplateBuilderPage() {
                 {COLORS.map((color) => (
                   <button
                     key={color}
+                    type="button"
+                    aria-label={`Accent color ${color}`}
+                    aria-pressed={accentColor === color}
                     onClick={() => setAccentColor(color)}
                     style={{ backgroundColor: color }}
                     className={`h-10 rounded-lg border-2 transition-all ${

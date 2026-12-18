@@ -257,7 +257,7 @@ export default function LibraryDetailPage() {
                     <Button type="submit" disabled={sending} className="w-full">
                       {sending ? 'Sending...' : 'Send suggestion'}
                     </Button>
-                    {sent && <p className="text-xs text-green-700" role="status">{sent}</p>}
+                    {sent && <p className="text-xs text-green-400" role="status">{sent}</p>}
                   </form>
                 ) : (
                   <p className="mt-3 text-xs text-muted-foreground">Suggestions are only open for published templates.</p>

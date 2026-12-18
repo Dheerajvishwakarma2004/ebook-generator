@@ -105,15 +105,15 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="border-b border-border bg-card">
-        <div className="mx-auto max-w-7xl px-6 py-4">
-          <div className="flex items-center justify-between">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Welcome, {userProfile?.displayName}
               </p>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <div className="text-right">
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">
                   {userProfile?.accountType === 'premium' ? '⭐ Premium' : 'Free'}
@@ -281,8 +281,8 @@ export default function DashboardPage() {
                         </span>
                         <span className={`rounded-full px-2 py-1 ${
                           template.isPublished
-                            ? 'bg-green-500/10 text-green-700'
-                            : 'bg-yellow-500/10 text-yellow-700'
+                            ? 'bg-green-500/10 text-green-400'
+                            : 'bg-yellow-500/10 text-yellow-400'
                         }`}>
                           {template.isPublished ? 'Published' : 'Draft'}
                         </span>

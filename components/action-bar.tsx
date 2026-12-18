@@ -47,10 +47,10 @@ export default function ActionBar({ onSaveAndCompile, onDownloadPdf, isCompiling
 
   return (
     <div className="border-t border-border bg-card">
-      <div className="flex items-center justify-between px-6 py-3">
-        <div className="h-5 min-w-36">{getStatusIndicator()}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-6">
+        <div className="h-5 sm:min-w-36">{getStatusIndicator()}</div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           {hasPreview && (
             <Button
               onClick={onDownloadPdf}

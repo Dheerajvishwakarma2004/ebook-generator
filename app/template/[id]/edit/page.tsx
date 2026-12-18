@@ -172,15 +172,15 @@ export default function TemplateEditPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-4xl px-6 py-12">
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground">{template.name}</h1>
           <p className="mt-2 text-muted-foreground">{template.description}</p>
           <div className="mt-4 flex items-center gap-3">
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
               template.isPublished
-                ? 'bg-green-500/10 text-green-700'
-                : 'bg-yellow-500/10 text-yellow-700'
+                ? 'bg-green-500/10 text-green-400'
+                : 'bg-yellow-500/10 text-yellow-400'
             }`}>
               {template.isPublished ? '✓ Published' : 'Draft'}
             </span>
@@ -197,7 +197,7 @@ export default function TemplateEditPage() {
         )}
 
         {success && (
-          <div className="mb-6 rounded-lg bg-green-500/10 p-4 text-sm text-green-700">
+          <div className="mb-6 rounded-lg bg-green-500/10 p-4 text-sm text-green-400">
             {success}
           </div>
         )}
@@ -300,7 +300,7 @@ export default function TemplateEditPage() {
               {template.isPublished ? (
                 <>
                 <div className="rounded-lg bg-green-500/10 p-4">
-                  <p className="text-sm font-semibold text-green-700">Published</p>
+                  <p className="text-sm font-semibold text-green-400">Published</p>
                   <p className="text-xs text-green-600 mt-1">
                     Your template is live in the library. Revenue share: {template.revenuePercentage}%.
                   </p>

@@ -51,6 +51,7 @@ function EditorContent() {
   const [notice, setNotice] = useState('')
   const [isSavingDraft, setIsSavingDraft] = useState(false)
   const [tab, setTab] = useState<'content' | 'layout'>('content')
+  const [pane, setPane] = useState<'edit' | 'preview'>('edit')
   const [loadingBook, setLoadingBook] = useState(true)
 
   // Latest values for the auto-save timer, and a dirty flag so it only writes real changes
@@ -274,6 +275,7 @@ function EditorContent() {
 
       const data = await response.json()
       setPreviewHtml(data.html)
+      setPane('preview')
       setStatus('complete')
       setTimeout(() => setStatus('idle'), 2500)
     } catch (err) {
@@ -318,8 +320,8 @@ function EditorContent() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <header className="flex items-center justify-between border-b border-border bg-card px-6 py-3">
-        <div className="flex items-center gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 sm:px-6 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
           <Link
             href="/dashboard"
             className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
@@ -332,17 +334,17 @@ function EditorContent() {
           <Link href="/library" className="text-xs font-medium text-muted-foreground hover:text-foreground">
             Library
           </Link>
-          <div className="h-5 w-px bg-border" />
-          <div>
-            <p className="text-sm font-semibold text-foreground">{ebook.title || 'Untitled'}</p>
-            <p className="text-[10px] text-muted-foreground">
+          <div className="hidden h-5 w-px bg-border sm:block" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-foreground">{ebook.title || 'Untitled'}</p>
+            <p className="truncate text-[10px] text-muted-foreground">
               {resolved ? `${resolved.name} template` : 'Custom style'}
               {projectId ? ' | saved to your account' : ' | not saved yet'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
           {isSavingDraft ? (
             <>
               <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
@@ -363,8 +365,22 @@ function EditorContent() {
         </div>
       )}
 
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex w-1/2 flex-col overflow-hidden border-r border-border bg-background">
+      <div className="flex border-b border-border bg-card lg:hidden" role="tablist" aria-label="Editor view">
+        {(['edit', 'preview'] as const).map((p) => (
+          <button
+            key={p}
+            role="tab"
+            aria-selected={pane === p}
+            className={`${tabClass(pane === p)} flex-1`}
+            onClick={() => setPane(p)}
+          >
+            {p === 'edit' ? 'Edit' : 'Preview'}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className={`${pane === 'edit' ? 'flex' : 'hidden'} w-full flex-col overflow-hidden border-border bg-background lg:flex lg:w-1/2 lg:border-r`}>
           <div className="flex border-b border-border bg-card px-4" role="tablist">
             <button role="tab" aria-selected={tab === 'content'} className={tabClass(tab === 'content')} onClick={() => setTab('content')}>
               Content
@@ -377,7 +393,7 @@ function EditorContent() {
             {tab === 'content' ? (
               <EditorPanel ebook={ebook} setEbook={handleEbookChange} />
             ) : (
-              <div className="p-8">
+              <div className="p-4 sm:p-8">
                 <LayoutEditor
                   positions={positions}
                   onChange={handlePositionsChange}
@@ -387,7 +403,7 @@ function EditorContent() {
             )}
           </div>
         </div>
-        <div className="w-1/2 overflow-hidden">
+        <div className={`${pane === 'preview' ? 'block' : 'hidden'} w-full overflow-hidden lg:block lg:w-1/2`}>
           <PreviewPanel previewHtml={previewHtml} isCompiling={isCompiling} />
         </div>
       </div>

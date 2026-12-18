@@ -11,7 +11,7 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth'
 import { doc, setDoc, getDoc } from 'firebase/firestore'
-import { auth, db } from './firebase'
+import { auth, db, isFirebaseConfigured } from './firebase'
 import type { User, EditableUserFields } from './types'
 
 // ===== Firebase error code to readable message =====
@@ -42,6 +42,12 @@ export function getAuthErrorMessage(error: unknown): string {
   }
   if (error instanceof Error) return error.message
   return 'An unexpected error occurred. Please try again.'
+}
+
+function assertConfigured() {
+  if (!isFirebaseConfigured) {
+    throw new Error('Firebase is not configured. Copy .env.local.example to .env.local and fill in your project values.')
+  }
 }
 
 // ===== Create or update user profile in Firestore =====
@@ -97,6 +103,7 @@ async function ensureUserProfile(
 
 // ===== Sign up with email and password =====
 export async function signUp(email: string, password: string, displayName: string) {
+  assertConfigured()
   const userCred = await createUserWithEmailAndPassword(auth, email, password)
   const user = userCred.user
 
@@ -114,6 +121,7 @@ export async function signUp(email: string, password: string, displayName: strin
 
 // ===== Sign in with email and password =====
 export async function signIn(email: string, password: string) {
+  assertConfigured()
   const userCred = await signInWithEmailAndPassword(auth, email, password)
   // Update last login timestamp
   await ensureUserProfile(
@@ -129,6 +137,7 @@ const googleProvider = new GoogleAuthProvider()
 googleProvider.setCustomParameters({ prompt: 'select_account' })
 
 export async function signInWithGoogle() {
+  assertConfigured()
   const result = await signInWithPopup(auth, googleProvider)
   const user = result.user
 
@@ -145,6 +154,7 @@ export async function signInWithGoogle() {
 
 // ===== Password reset =====
 export async function resetPassword(email: string) {
+  assertConfigured()
   await sendPasswordResetEmail(auth, email)
 }
 
