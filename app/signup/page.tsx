@@ -3,10 +3,11 @@
 import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { signUp, signInWithGoogle, getAuthErrorMessage, getUserProfile } from '@/lib/auth'
+import { signUp, signInWithGoogle, getAuthErrorMessage, getUserProfile, supportsGoogleSignIn } from '@/lib/auth'
 import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
 import BackendSwitcher from '@/components/backend-switcher'
+import { useBackend } from '@/lib/backend/provider'
 import FirebaseConfigNotice from '@/components/firebase-config-notice'
 
 export default function SignUpPage() {
@@ -76,6 +77,8 @@ export default function SignUpPage() {
   }
 
   const isLoading = loading || googleLoading
+  const [backend] = useBackend()
+  const showGoogle = supportsGoogleSignIn(backend)
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
@@ -116,6 +119,8 @@ export default function SignUpPage() {
             </div>
           )}
 
+          {showGoogle && (
+            <>
           {/* Google Sign-Up */}
           <Button
             onClick={handleGoogleSignUp}
@@ -142,6 +147,8 @@ export default function SignUpPage() {
             <span className="text-xs text-muted-foreground">or sign up with email</span>
             <div className="h-px flex-1 bg-border" />
           </div>
+            </>
+          )}
 
           <form onSubmit={handleSignUp} className="space-y-4">
             <div>

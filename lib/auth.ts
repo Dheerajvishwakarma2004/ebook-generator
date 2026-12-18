@@ -1,7 +1,9 @@
 // Facade with the original export names. Dispatches to the active backend
 // (see lib/backend/provider.ts).
 import type { EditableUserFields, User } from './types'
-import type { AuthUser } from './backend/types'
+import type { AuthUser, BackendId } from './backend/types'
+import { firebaseAuthBackend } from './backend/firebase/auth'
+import { customAuthBackend } from './backend/custom/auth'
 import { getAuthBackend } from './backend'
 
 export { getAuthErrorMessage } from './backend/errors'
@@ -18,5 +20,6 @@ export const updateUserProfile = (uid: string, updates: Partial<EditableUserFiel
   getAuthBackend().updateUserProfile(uid, updates)
 export const subscribeToAuthState = (callback: (user: AuthUser | null) => void) =>
   getAuthBackend().subscribeToAuthState(callback)
-/** True when the active backend offers Google sign-in. */
-export const supportsGoogleSignIn = () => getAuthBackend().supportsGoogleSignIn
+/** True when the active backend (or the given one) offers Google sign-in. */
+export const supportsGoogleSignIn = (backend?: BackendId) =>
+  backend ? (backend === 'custom' ? customAuthBackend : firebaseAuthBackend).supportsGoogleSignIn : getAuthBackend().supportsGoogleSignIn
