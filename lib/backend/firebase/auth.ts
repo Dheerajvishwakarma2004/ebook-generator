@@ -172,6 +172,7 @@ function subscribeToAuthState(callback: (user: AuthUser | null) => void) {
 export const firebaseAuthBackend: AuthBackend = {
   id: 'firebase',
   supportsGoogleSignIn: true,
+  supportsPasswordReset: true,
   signUp,
   signIn,
   signInWithGoogle,

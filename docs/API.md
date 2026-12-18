@@ -74,7 +74,7 @@ Authentication is the `ebook_session` httpOnly cookie. For `POST`, `PUT`, `PATCH
 | `POST auth/login` | Start session |
 | `POST auth/logout` | End session |
 | `GET auth/me` | Current user |
-| `POST auth/password-reset-request` | Always `{ ok: true }`. No email is sent and there is no confirm endpoint |
+| `POST auth/password-reset-request` | Always `{ ok: true }`. Stores nothing, sends no email, and there is no confirm endpoint |
 | `GET`, `PATCH users/:uid` | Own profile (whitelisted fields) |
 | `GET`, `POST templates` | List visible templates, create |
 | `GET`, `PATCH`, `DELETE templates/:id` | Read, update (creator), delete (creator, unpublished) |

@@ -50,8 +50,8 @@ cp .env.local.example .env.local
 | `NEXT_PUBLIC_BACKEND` | no | `firebase` (default) or `custom`. Default backend for new visitors. A choice made in the navigation switch is stored in `localStorage` as `ebook.backend` and wins |
 | `CUSTOM_DB_PATH` | no | SQLite file for the built-in backend, default `.data/ebook.db` (gitignored). Server only |
 | `CUSTOM_COOKIE_SECURE` | no | `true` or `false` overrides the Secure cookie flag. Default is on in production. Set `false` when serving the production build over plain http (for example local tests) |
-| `CUSTOM_ALLOWED_ORIGINS` | no | Extra comma separated origins allowed to send writes |
-| `CUSTOM_TRUST_PROXY` | no | `true` reads the client address from `x-forwarded-for` for rate limiting. Only enable behind a proxy you control |
+| `CUSTOM_ALLOWED_ORIGINS` | no | Extra comma separated origins allowed to send writes. Required behind a TLS-terminating proxy that rewrites the host or scheme, otherwise every write returns `bad-origin`. Set it together with `CUSTOM_TRUST_PROXY`, for example `https://books.example.com` |
+| `CUSTOM_TRUST_PROXY` | no | `true` reads the client address from `x-forwarded-for` for rate limiting. Only enable behind a proxy you control. When unset, per-address limits are skipped (so one shared bucket cannot lock out every user) and only the per-address-and-email limits apply. Set it in production |
 | `NEXT_PUBLIC_USE_EMULATOR` | no | `true` in development connects Auth (9099), Firestore (8080) and Storage (9199) emulators |
 | `NEXT_PUBLIC_AD_REVENUE_PER_USE` | no | Estimated gross ad revenue in USD per template use, default `0.05`. Only used by the backend revenue summary (payouts are a future implementation) |
 
@@ -128,3 +128,7 @@ Set `NEXT_PUBLIC_USE_EMULATOR=true` in `.env.local` and run `pnpm dev`. The rule
 | Premium import tab is locked | The user's `accountType` is not `premium`, see step 6 |
 | Built-in login works in dev but not on a production build over http | Secure cookie flag. Set `CUSTOM_COOKIE_SECURE=false` |
 | Built-in data vanished after a deploy | Ephemeral filesystem. Set `CUSTOM_DB_PATH` to a persistent disk |
+
+## Password reset on the built-in backend
+
+The built-in backend sends no email and has no reset confirm endpoint. The login page hides the "Forgot password?" link on it and shows "Password reset is not available on this backend". The request endpoint still answers `{ ok: true }` but stores nothing. On Firebase, reset emails work as before.

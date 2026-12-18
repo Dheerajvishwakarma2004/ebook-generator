@@ -23,3 +23,6 @@ export const subscribeToAuthState = (callback: (user: AuthUser | null) => void) 
 /** True when the active backend (or the given one) offers Google sign-in. */
 export const supportsGoogleSignIn = (backend?: BackendId) =>
   backend ? (backend === 'custom' ? customAuthBackend : firebaseAuthBackend).supportsGoogleSignIn : getAuthBackend().supportsGoogleSignIn
+/** True when the active backend (or the given one) can complete a password reset. */
+export const supportsPasswordReset = (backend?: BackendId) =>
+  backend ? (backend === 'custom' ? customAuthBackend : firebaseAuthBackend).supportsPasswordReset : getAuthBackend().supportsPasswordReset

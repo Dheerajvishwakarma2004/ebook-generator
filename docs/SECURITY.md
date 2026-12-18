@@ -34,10 +34,10 @@ The built-in backend (`/api/backend`, code in `lib/server/`) replaces the rules 
 - Passwords: scrypt with a random salt, constant-time compare, minimum 6 characters (matches the UI). Unknown emails are checked against a dummy hash.
 - Sessions: random token in the httpOnly `ebook_session` cookie (SameSite=Lax, 7 days). Only the SHA-256 hash is stored.
 - CSRF: double submit. Writes need an `x-csrf-token` header equal to the `ebook_csrf` cookie, and the Origin (or Referer) must match the server or `CUSTOM_ALLOWED_ORIGINS`.
-- Rate limits: in memory, per process. Login 10 per 15 minutes per address and email pair, signup 5 per hour, password reset 5 per hour, other writes 120 per minute per signed-in user (the per-address ceilings are 5 times the per-account ones). Not shared across instances.
+- Rate limits: in memory, per process. Login 10 per 15 minutes per address and email pair, signup 5 per hour, password reset 5 per hour, other writes 120 per minute per signed-in user (the per-address ceilings are 5 times the per-account ones). Not shared across instances. The per-address ceilings apply only when `CUSTOM_TRUST_PROXY=true`.
 - Usage counting: on the server, once per project id, and never trusts the client's `templateSource`.
 - Cookie `Secure` flag: on in production, override with `CUSTOM_COOKIE_SECURE`.
-- Password reset: request only. The token is stored hashed and the link is printed to the server console outside production. There is no confirm endpoint or page.
+- Password reset: not available on the built-in backend. The request route stores nothing and sends nothing, and the UI hides the link.
 - Errors carry Firebase style codes so the UI treats both backends the same.
 
 Rule to route mapping (also in the header of `lib/server/api.ts`):

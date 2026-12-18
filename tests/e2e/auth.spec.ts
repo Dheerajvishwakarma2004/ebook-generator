@@ -56,3 +56,10 @@ test('signup validation, wrong password, signup, logout and login', async ({ pag
   w.errors.push(...real)
   await w.assertClean()
 })
+
+test('login page does not offer a password reset on the built-in backend', async ({ page }) => {
+  await page.goto('/login')
+  await expect(page.getByText('Forgot password?')).toHaveCount(0)
+  await expect(page.getByText('Password reset is not available on this backend')).toBeVisible()
+  await expect(page.getByText('Password reset email sent')).toHaveCount(0)
+})

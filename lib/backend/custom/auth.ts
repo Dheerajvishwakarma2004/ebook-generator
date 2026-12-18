@@ -33,6 +33,7 @@ async function refresh(): Promise<AuthUser | null> {
 export const customAuthBackend: AuthBackend = {
   id: 'custom',
   supportsGoogleSignIn: false,
+  supportsPasswordReset: false,
 
   async signUp(email, password, displayName) {
     try {

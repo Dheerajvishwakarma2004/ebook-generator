@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage, getUserProfile, supportsGoogleSignIn } from '@/lib/auth'
+import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage, getUserProfile, supportsGoogleSignIn, supportsPasswordReset } from '@/lib/auth'
 import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
 import BackendSwitcher from '@/components/backend-switcher'
@@ -88,6 +88,7 @@ export default function LoginPage() {
   const isLoading = loading || googleLoading
   const [backend] = useBackend()
   const showGoogle = supportsGoogleSignIn(backend)
+  const canReset = supportsPasswordReset(backend)
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
@@ -168,7 +169,7 @@ export default function LoginPage() {
           )}
 
           {/* Password Reset Modal */}
-          {showReset ? (
+          {showReset && canReset ? (
             <form onSubmit={handleResetPassword} className="space-y-4">
               <p className="text-sm text-muted-foreground">
                 Enter your email and we will send you a link to reset your password.
@@ -226,16 +227,20 @@ export default function LoginPage() {
                   <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Password
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowReset(true)
-                      setResetEmail(email)
-                    }}
-                    className="text-xs text-accent hover:text-accent/80"
-                  >
-                    Forgot password?
-                  </button>
+                  {canReset ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowReset(true)
+                        setResetEmail(email)
+                      }}
+                      className="text-xs text-accent hover:text-accent/80"
+                    >
+                      Forgot password?
+                    </button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Password reset is not available on this backend</span>
+                  )}
                 </div>
                 <input
                   type="password"

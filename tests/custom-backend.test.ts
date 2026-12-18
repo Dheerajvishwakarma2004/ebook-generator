@@ -228,14 +228,33 @@ describe('CSRF, Origin and limits', () => {
     expect(res.status).toBe(413)
   })
 
-  it('stores a hashed reset token and answers the same for unknown emails', async () => {
+  it('answers the same for unknown emails and stores no reset token', async () => {
     await newUser('reset@example.com')
     const c = await new Client().init()
     const known = await c.call('POST', 'auth/password-reset-request', { email: 'reset@example.com' })
     const unknown = await c.call('POST', 'auth/password-reset-request', { email: 'ghost@example.com' })
     expect(known.json).toEqual(unknown.json)
-    const row = getDb().prepare('SELECT token_hash FROM password_resets').get() as { token_hash: string }
-    expect(row.token_hash).toMatch(/^[0-9a-f]{64}$/)
+    const row = getDb().prepare('SELECT COUNT(*) AS n FROM password_resets').get() as { n: number }
+    expect(row.n).toBe(0)
+  })
+
+  it('does not share one rate-limit bucket between different users without a trusted proxy', async () => {
+    const c = await new Client().init()
+    // 60 failed logins for different emails would exhaust a shared per-address bucket (50)
+    for (let i = 0; i < 60; i++) await c.call('POST', 'auth/login', { email: `u${i}@example.com`, password: 'wrong-pass' })
+    const { c: other } = await newUser('innocent@example.com')
+    await other.call('POST', 'auth/logout', {})
+    const res = await other.call('POST', 'auth/login', { email: 'innocent@example.com', password: 'password123' })
+    expect(res.status).toBe(200)
+  })
+
+  it('ignores a malformed cookie and rejects a malformed path with 400 instead of 500', async () => {
+    const bad = await handleBackendRequest(
+      new Request(`${ORIGIN}/api/backend/health`, { headers: { cookie: 'a=%E0%A4%A; b=ok' } })
+    )
+    expect(bad.status).toBe(200)
+    const path = await handleBackendRequest(new Request(`${ORIGIN}/api/backend/templates/%E0%A4%A`))
+    expect(path.status).toBe(400)
   })
 })
 

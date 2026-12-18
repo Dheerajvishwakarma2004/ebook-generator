@@ -21,7 +21,7 @@ The verdict for production use has not changed: for a small hosted project, Fire
 
 - Single node. SQLite is a file on one machine. Several app instances cannot share it safely.
 - The rate limiter is in memory. Counts reset on restart and are not shared across instances.
-- No email delivery. A password reset request stores a one hour token and, outside production, prints the link to the server console. There is no confirm endpoint and no `/reset-password` page, so a reset cannot be completed yet.
+- No email delivery. Password reset is not available: the request route stores nothing and the login page hides the link.
 - No Google sign-in. The button is hidden on the built-in backend.
 - No data migration between backends. Accounts, projects and templates in one backend do not appear in the other. Switching signs you out.
 - SQLite is not durable on serverless hosting (Vercel, most edge hosts), where the filesystem is ephemeral. Use a host with a persistent disk and set `CUSTOM_DB_PATH`.

@@ -67,6 +67,14 @@ function secureFlag(): boolean {
   return process.env.NODE_ENV === 'production'
 }
 
+function safeCookieDecode(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 export function parseCookies(header: string | null): Record<string, string> {
   const out: Record<string, string> = {}
   if (!header) return out
@@ -74,7 +82,7 @@ export function parseCookies(header: string | null): Record<string, string> {
     const i = part.indexOf('=')
     if (i < 0) continue
     const name = part.slice(0, i).trim()
-    if (name && !(name in out)) out[name] = decodeURIComponent(part.slice(i + 1).trim())
+    if (name && !(name in out)) out[name] = safeCookieDecode(part.slice(i + 1).trim())
   }
   return out
 }
@@ -127,5 +135,7 @@ export function clientIp(request: Request): string {
     const fwd = request.headers.get('x-forwarded-for')
     if (fwd) return fwd.split(',')[0].trim()
   }
+  // Without a trusted proxy header the real client is unknown. Callers skip per-address
+  // limits for 'direct' so one shared bucket cannot lock everyone out.
   return 'direct'
 }

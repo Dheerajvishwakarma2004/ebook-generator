@@ -20,6 +20,8 @@ export interface AuthBackend {
   readonly id: BackendId
   /** Whether Google sign-in exists on this provider (the UI hides the button when false). */
   readonly supportsGoogleSignIn: boolean
+  /** Whether a password reset can be completed on this provider (the UI hides the reset link when false). */
+  readonly supportsPasswordReset: boolean
   signUp(email: string, password: string, displayName: string): Promise<AuthUser>
   signIn(email: string, password: string): Promise<AuthUser>
   signInWithGoogle(): Promise<AuthUser>

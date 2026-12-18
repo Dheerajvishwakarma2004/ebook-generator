@@ -387,7 +387,7 @@ route('POST', 'auth/signup', async (ctx) => {
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
   const ip = clientIp(ctx.request)
   limitOrThrow(`signup:${ip}:${email}`, SIGNUP_LIMIT)
-  limitOrThrow(`signup-ip:${ip}`, { ...SIGNUP_LIMIT, count: SIGNUP_LIMIT.count * IP_FACTOR })
+  if (ip !== 'direct') limitOrThrow(`signup-ip:${ip}`, { ...SIGNUP_LIMIT, count: SIGNUP_LIMIT.count * IP_FACTOR })
   if (!email || email.length > 254 || !EMAIL_RE.test(email)) authError(400, 'auth/invalid-email', 'Invalid email')
   const password = body.password
   if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
@@ -423,7 +423,7 @@ route('POST', 'auth/login', async (ctx) => {
   const password = typeof body.password === 'string' ? body.password : ''
   const ip = clientIp(ctx.request)
   limitOrThrow(`login:${ip}:${email}`, LOGIN_LIMIT)
-  limitOrThrow(`login-ip:${ip}`, { ...LOGIN_LIMIT, count: LOGIN_LIMIT.count * IP_FACTOR })
+  if (ip !== 'direct') limitOrThrow(`login-ip:${ip}`, { ...LOGIN_LIMIT, count: LOGIN_LIMIT.count * IP_FACTOR })
   if (!email || !password || password.length > 128) {
     authError(400, 'auth/invalid-credential', 'Invalid email or password.')
   }
@@ -459,23 +459,8 @@ route('POST', 'auth/password-reset-request', async (ctx) => {
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
   const ip = clientIp(ctx.request)
   limitOrThrow(`reset:${ip}:${email}`, RESET_LIMIT)
-  limitOrThrow(`reset-ip:${ip}`, { ...RESET_LIMIT, count: RESET_LIMIT.count * IP_FACTOR })
-  const db = getDb()
-  const row = email ? (db.prepare('SELECT uid FROM users WHERE email = ?').get(email) as Row | undefined) : undefined
-  if (row) {
-    const token = newToken()
-    const now = Date.now()
-    db.prepare('INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
-      sha256(token),
-      row.uid,
-      now,
-      now + 60 * 60_000
-    )
-    // No email is sent. In development the link is printed so the flow can be tried.
-    if (process.env.NODE_ENV !== 'production') {
-      console.info(`[custom-backend] password reset link: ${new URL(ctx.request.url).origin}/reset-password?token=${token}`)
-    }
-  }
+  if (ip !== 'direct') limitOrThrow(`reset-ip:${ip}`, { ...RESET_LIMIT, count: RESET_LIMIT.count * IP_FACTOR })
+  // Reset is not implemented: no token is stored and no email is sent, so nothing accumulates.
   // Same answer whether or not the account exists
   return { ok: true }
 })
@@ -821,11 +806,19 @@ route('DELETE', 'templates/:id/suggestions/:sid', (ctx) => {
 })
 
 // ===== Dispatcher =====
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    throw new HttpError(400, 'Malformed path encoding', 'bad-request')
+  }
+}
+
 function match(pattern: string[], segments: string[]): Record<string, string> | null {
   if (pattern.length !== segments.length) return null
   const params: Record<string, string> = {}
   for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i].startsWith(':')) params[pattern[i].slice(1)] = decodeURIComponent(segments[i])
+    if (pattern[i].startsWith(':')) params[pattern[i].slice(1)] = safeDecode(segments[i])
     else if (pattern[i] !== segments[i]) return null
   }
   return params
