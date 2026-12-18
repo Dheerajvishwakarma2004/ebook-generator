@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect } from 'react'
 import type { EBookTemplate } from '@/lib/templates'
+import { isValidColor, isValidFont } from '@/lib/compile-validate'
 
 function esc(t: string) {
   return t
@@ -13,9 +14,10 @@ function esc(t: string) {
 
 function buildPageHtml(tpl: EBookTemplate, pageIndex: number): string {
   const s = {
-    heading: tpl.fonts.heading,
-    body: tpl.fonts.body,
-    accent: tpl.accentColor,
+    // Templates come from other users, so style values are validated before they reach CSS.
+    heading: isValidFont(tpl.fonts?.heading) ? tpl.fonts.heading : 'Georgia, serif',
+    body: isValidFont(tpl.fonts?.body) ? tpl.fonts.body : 'Georgia, serif',
+    accent: isValidColor(tpl.accentColor) ? tpl.accentColor : '#111827',
   }
   const d = tpl.defaultContent
   const year = new Date().getFullYear()
@@ -104,11 +106,11 @@ function buildPageHtml(tpl: EBookTemplate, pageIndex: number): string {
 <meta charset="utf-8"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Inter:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Merriweather:wght@400;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Inter:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Merriweather:wght@400;700&family=Lora:wght@400;700&family=Nunito:wght@400;700&family=Cormorant+Garamond:wght@400;700&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet"/>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html{font-size:5.5pt}
-body{font-family:${s.body};color:#1a1a1a;background:#e0e0e0;line-height:1.65;-webkit-font-smoothing:antialiased;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:0}
+body{font-family:${s.body};color:#1a1a1a;background:#e0e0e0;line-height:1.65;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:0}
 .pg{width:3in;height:4.5in;background:#fff;margin:0;padding:0.42in 0.38in 0.35in;box-shadow:0 1px 6px rgba(0,0,0,.12);position:relative;overflow:hidden}
 
 /* Cover shared */
@@ -209,6 +211,7 @@ export default function TemplatePreview({ template }: TemplatePreviewProps) {
       <div className="relative overflow-hidden rounded border border-border bg-[#e0e0e0]">
         <iframe
           srcDoc={html}
+          sandbox=""
           className="pointer-events-none mx-auto block h-[300px] w-[200px]"
           title={`${template.name} page ${currentPage + 1}`}
         />

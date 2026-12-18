@@ -2,63 +2,180 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // Collection layout (keep in sync with lib/firestore.ts and docs):
+    //   users/{uid}
+    //   userDrafts/{uid}
+    //   userProjects/{projectId}
+    //   templates/{templateId}
+    //   templates/{templateId}/usage/{uid}_{projectId}
+    //   templates/{templateId}/suggestions/{suggestionId}
+    //   revenue/{id}            (server-written only)
+
     function isAuth() {
       return request.auth != null;
     }
 
+    // Premium-only authoring: templates created from a dropped document ('ai' source)
+    // require a premium account. accountType is server-controlled (see users rules).
+    function isAllowedSource() {
+      return request.resource.data.get('source', 'builder') != 'ai'
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'premium';
+    }
+
+    // Style fields are rendered into CSS by the library preview, so keep them to safe formats.
+    function validStyle() {
+      let d = request.resource.data;
+      return d.fonts.heading.matches('^[A-Za-z0-9 ,_-]{1,100}$')
+        && d.fonts.body.matches('^[A-Za-z0-9 ,_-]{1,100}$')
+        && d.accentColor.matches('^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$');
+    }
+
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return isAuth() && request.auth.uid == userId;
     }
 
     // ===== Users =====
-    // Any authenticated user can read profiles
-    // Users can only create/update their own profile
+    // Profiles contain the email address, so only the owner can read them.
+    // accountType, tier and totalEarnings can only be set by trusted server code.
     match /users/{userId} {
-      allow read: if isAuth();
-      allow create: if isAuth() && isOwner(userId);
-      allow update: if isAuth() && isOwner(userId);
-      allow delete: if isAuth() && isOwner(userId);
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.accountType == 'free'
+        && request.resource.data.tier == 'standard'
+        && request.resource.data.totalEarnings == 0;
+
+      allow update: if isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'bio', 'premiumInterest', 'onboardingCompleted', 'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
 
     // ===== User Drafts (auto-saved editor state) =====
     match /userDrafts/{userId} {
-      allow read, write: if isAuth() && isOwner(userId);
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && request.resource.data.userId == userId;
+      allow delete: if isOwner(userId);
     }
 
     // ===== User Projects (ebooks created by users) =====
     match /userProjects/{projectId} {
       allow read: if isAuth() && resource.data.userId == request.auth.uid;
       allow create: if isAuth() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isAuth() && resource.data.userId == request.auth.uid;
+      allow update: if isAuth()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAuth() && resource.data.userId == request.auth.uid;
     }
 
-    // ===== Templates (user-created templates) =====
-    // Published templates: anyone authenticated can read
-    // Only the creator can edit/delete their own template
+    // ===== Templates =====
+    // Published templates are readable by any signed-in user. Unpublished ones
+    // only by their creator. Only the creator can modify or delete a template.
     match /templates/{templateId} {
-      allow read: if isAuth();
-      allow create: if isAuth() && request.resource.data.creatorId == request.auth.uid;
-      allow update, delete: if isAuth() && resource.data.creatorId == request.auth.uid;
+      allow read: if isAuth()
+        && (resource.data.isPublished == true || resource.data.creatorId == request.auth.uid);
 
-      // Usage logs
+      allow create: if isAuth()
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.isPublished == false
+        && request.resource.data.usageCount == 0
+        && request.resource.data.revenuePercentage is number
+        && request.resource.data.revenuePercentage >= 0
+        && request.resource.data.revenuePercentage <= 70
+        && validStyle()
+        && isAllowedSource();
+
+      // Creator edits: identity and usage counter are immutable.
+      allow update: if isAuth()
+        && resource.data.creatorId == request.auth.uid
+        && request.resource.data.creatorId == resource.data.creatorId
+        && request.resource.data.usageCount == resource.data.usageCount
+        && request.resource.data.revenuePercentage is number
+        && request.resource.data.revenuePercentage >= 0
+        && request.resource.data.revenuePercentage <= 70
+        && validStyle()
+        && isAllowedSource();
+
+      // Usage counter: any signed-in user may bump usageCount by exactly 1 on a
+      // published template, but only in the same batch that creates their usage log
+      // document templates/{id}/usage/{uid}_{projectId}. A log can only be created once,
+      // so each project counts at most once.
+      allow update: if isAuth()
+        && resource.data.isPublished == true
+        && resource.data.creatorId != request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount', 'lastUsageProjectId'])
+        && request.resource.data.usageCount == resource.data.usageCount + 1
+        && request.resource.data.lastUsageProjectId is string
+        && !exists(/databases/$(database)/documents/templates/$(templateId)/usage/$(request.auth.uid + '_' + request.resource.data.lastUsageProjectId))
+        && existsAfter(/databases/$(database)/documents/templates/$(templateId)/usage/$(request.auth.uid + '_' + request.resource.data.lastUsageProjectId));
+
+      // A published template must be unpublished before it can be deleted.
+      allow delete: if isAuth()
+        && resource.data.creatorId == request.auth.uid
+        && resource.data.isPublished == false;
+
+      // ----- Usage logs -----
       match /usage/{usageId} {
-        allow read: if isAuth();
-        allow create: if isAuth();
+        // Readable by the template creator and by the user who produced the log
+        allow read: if isAuth()
+          && (resource.data.creatorId == request.auth.uid || resource.data.userId == request.auth.uid);
+
+        allow create: if isAuth()
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.templateId == templateId
+          && request.resource.data.creatorId == get(/databases/$(database)/documents/templates/$(templateId)).data.creatorId
+          && get(/databases/$(database)/documents/templates/$(templateId)).data.isPublished == true
+          && request.resource.data.creatorId != request.auth.uid
+          && usageId == request.auth.uid + '_' + usageId.split('_')[1]
+          && getAfter(/databases/$(database)/documents/userProjects/$(usageId.split('_')[1])).data.userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/userProjects/$(usageId.split('_')[1])).data.templateId == templateId;
+
+        allow update, delete: if false;
       }
 
-      // Suggestions from other users
+      // ----- Suggestions from other users -----
       match /suggestions/{suggestionId} {
-        allow read: if isAuth();
-        allow create: if isAuth();
-        allow update: if isAuth() && (
-          resource.data.suggestedBy == request.auth.uid ||
-          get(/databases/$(database)/documents/templates/$(templateId)).data.creatorId == request.auth.uid
-        );
+        allow read: if isAuth()
+          && (resource.data.suggestedBy == request.auth.uid || resource.data.creatorId == request.auth.uid);
+
+        // Anyone except the creator may suggest changes to a published template.
+        allow create: if isAuth()
+          && request.resource.data.suggestedBy == request.auth.uid
+          && request.resource.data.templateId == templateId
+          && request.resource.data.status == 'pending'
+          && request.resource.data.creatorId == get(/databases/$(database)/documents/templates/$(templateId)).data.creatorId
+          && request.resource.data.creatorId != request.auth.uid
+          && get(/databases/$(database)/documents/templates/$(templateId)).data.isPublished == true;
+
+        // Only the creator can approve or reject, and only status/resolvedAt change.
+        allow update: if isAuth()
+          && resource.data.creatorId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt']);
+
+        // The suggester can withdraw a suggestion that is still pending.
+        allow delete: if isAuth()
+          && resource.data.suggestedBy == request.auth.uid
+          && resource.data.status == 'pending';
       }
     }
 
-    // ===== Revenue (read-only for creator) =====
+    // Collection group queries (rules_version 2) used for "my suggestions",
+    // "suggestions on my templates" and "usage of my templates".
+    match /{path=**}/suggestions/{suggestionId} {
+      allow read: if isAuth()
+        && (resource.data.suggestedBy == request.auth.uid || resource.data.creatorId == request.auth.uid);
+    }
+    match /{path=**}/usage/{usageId} {
+      allow read: if isAuth()
+        && (resource.data.creatorId == request.auth.uid || resource.data.userId == request.auth.uid);
+    }
+
+    // ===== Revenue (read-only for the creator, written by server code only) =====
     match /revenue/{docId} {
       allow read: if isAuth() && resource.data.creatorId == request.auth.uid;
       allow write: if false;

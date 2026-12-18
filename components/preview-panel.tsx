@@ -62,13 +62,13 @@ export default function PreviewPanel({ previewHtml, isCompiling }: PreviewPanelP
         )}
 
         {previewHtml ? (
-          <div className="h-full overflow-y-auto py-6">
+          <div className="h-full overflow-y-auto overflow-x-hidden py-4 sm:py-6">
             <iframe
               ref={iframeRef}
               id="ebook-preview-frame"
               srcDoc={previewHtml}
               style={{ height: iframeHeight }}
-              className="mx-auto block w-[6.5in] border-none"
+              className="mx-auto block w-[6.5in] max-w-full border-none"
               title="eBook Preview"
             />
           </div>

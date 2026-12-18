@@ -1,0 +1,113 @@
+# Architecture
+
+Next.js (App Router) front end, Firebase Auth and Firestore for accounts and data, and one stateless route handler that turns an ebook into printable HTML. There is no custom server and no background job.
+
+## Routes
+
+| Route | File | Purpose |
+| --- | --- | --- |
+| `/` | `app/page.tsx` | Landing page and built-in template picker. Starting a template sends signed-out users to `/login` and keeps the template choice |
+| `/login`, `/signup` | `app/login`, `app/signup` | Email/password and Google sign-in. Honour `?redirect=` (same-origin paths only, see `lib/redirect.ts`) |
+| `/onboarding` | `app/onboarding/page.tsx` | First-run profile step. Records `premiumInterest` only, never grants premium |
+| `/dashboard` | `app/dashboard/page.tsx` | Projects (open, delete, resume draft), published templates, pending suggestion badges |
+| `/library` | `app/library/page.tsx` | Browse and search published community templates and built-ins |
+| `/library/[id]` | `app/library/[id]/page.tsx` | Template detail, "Use this template", suggestion form for non-creators |
+| `/editor` | `app/editor/page.tsx` | Chapter editor, live preview, layout editor, compile and print |
+| `/template-builder` | `app/template-builder/page.tsx` | Create a template: visual builder, LaTeX source, or premium document import |
+| `/template/[id]/edit` | `app/template/[id]/edit/page.tsx` | Creator only: publish, unpublish, delete, set revenue share, review suggestions. Non-creators are redirected to `/library/[id]` |
+| `POST /api/compile-ebook` | `app/api/compile-ebook/route.ts` | Compile to HTML, see [API.md](./API.md) |
+
+### Editor query parameters
+
+| Parameter | Meaning |
+| --- | --- |
+| `?project=<id>` | Open an existing project from `userProjects` |
+| `?template=<id>` | Start a new project from a built-in or published community template |
+| `?draft=1` | Resume the auto-saved draft from `userDrafts/{uid}` |
+
+The first "Save & Compile" creates the `userProjects` document (and records template usage for community templates). Later saves update it. The editor autosaves a draft every 30 seconds; the draft is cleared once the project exists.
+
+## Backends
+
+`lib/backend/provider.ts` picks the active backend (`getBackend`, `setBackend`, `useBackend`): the `NEXT_PUBLIC_BACKEND` default (`firebase` or `custom`), overridden by `localStorage` key `ebook.backend`. `lib/auth.ts`, `lib/auth-context.tsx` and `lib/firestore.ts` (the file name is historical) are facades that dispatch to `lib/backend/firebase` or `lib/backend/custom`, which share the interface in `lib/backend/types.ts`.
+
+| | Firebase | Built-in |
+| --- | --- | --- |
+| Where it runs | Browser to Firebase | Browser to `/api/backend/[...path]` (`app/api/backend/[...path]/route.ts`), handled by `lib/server/api.ts` |
+| Storage | Firestore | SQLite file (`CUSTOM_DB_PATH`, default `.data/ebook.db`) via `node:sqlite` (`lib/server/db.ts`) |
+| Auth | Firebase Auth (email, Google) | scrypt passwords, session cookie, CSRF (`lib/server/security.ts`). No Google sign-in |
+| Authorization | `firestore.rules` | Route handlers, mapped in [SECURITY.md](./SECURITY.md#built-in-backend) |
+| Abuse limits | Firebase quotas | In-memory rate limit (`lib/server/rate-limit.ts`) |
+
+`components/backend-switcher.tsx` is the navigation switch. Switching signs out, stores the choice and reloads. Data is not shared between backends. Limits are in [BACKEND_DECISION.md](./BACKEND_DECISION.md).
+
+## Auth flow
+
+1. `AuthProvider` (`lib/auth-context.tsx`) subscribes to the active backend (Firebase Auth, or `GET /api/backend/auth/me` for the built-in one) and loads the user profile. The steps below describe the Firebase flow; the built-in backend enforces the same values on the server.
+2. Sign-up creates `users/{uid}` with `accountType: 'free'`, `tier: 'standard'`, `totalEarnings: 0` (the only values the rules allow on create).
+3. The dashboard sends users whose `onboardingCompleted` is `false` to `/onboarding`, and sign-in and sign-up forward the original target in `?redirect=`.
+4. After onboarding the user lands on the redirect target or `/dashboard`.
+5. Clients can edit only `displayName`, `photoURL`, `bio`, `premiumInterest`, `onboardingCompleted`, `updatedAt`. Premium is set out of band.
+
+## Data model
+
+| Path | Contents | Access |
+| --- | --- | --- |
+| `users/{uid}` | Profile, `accountType`, `tier`, `totalEarnings` | Owner read, limited owner update |
+| `userDrafts/{uid}` | Editor autosave | Owner only |
+| `userProjects/{id}` | Ebook (title, author, subtitle, chapters, `templateId`, `templateSource`, `customizations`, `elementPositions`, `status`) with a `userId` field | Owner only |
+| `templates/{id}` | Template (see `Template` in `lib/types.ts`): style, `defaultContent`, optional `latex`, `source`, `isPublished`, `usageCount`, `revenuePercentage`, `creatorName`, `version` | Published: any signed-in user. Unpublished: creator |
+| `templates/{id}/usage/{uid}_{projectId}` | One log per project that used the template | Creator and the user who made it |
+| `templates/{id}/suggestions/{id}` | Suggestion with `status` pending, approved or rejected, optional `patch` | Suggester and template creator |
+| `revenue/{id}` | Reserved for server-written payout records. Nothing writes it today | Creator read, no client writes |
+
+Built-in templates live in `lib/templates.ts` and are not in Firestore. `UserProject.templateSource` is `'builtin'` or `'user'`.
+
+Indexes are in `firestore.indexes.json`. Rules are in `firestore.rules` and are described in [SECURITY.md](./SECURITY.md).
+
+### Template usage and revenue share
+
+Using a community template runs one batched write: create the project, create the usage log, and increment `usageCount` by 1. The rules require all three together, so each project counts once and creators cannot change their own counter.
+
+Publishing stores a fixed creator revenue share of 30 percent (`DEFAULT_REVENUE_SHARE` in `lib/revenue.ts`). `publishTemplate` and the rules still accept 0 to 70 percent (`MAX_REVENUE_SHARE`) so older templates stay valid. Payouts are a future implementation: there is no ad network and nothing is paid out. `estimateEarnings` (`usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100`) remains for the backend revenue summary but is not shown in the UI.
+
+## Compile pipeline
+
+1. The editor builds a payload: title, author, subtitle, chapters, `templateId`, and for community templates an inline `style`, plus `positions` for layout overrides.
+2. `lib/compile-validate.ts` validates types, lengths and ranges and rejects anything else with HTTP 400.
+3. `route.ts` picks the style (inline style, else built-in by `templateId`, else defaults), renders a cover and chapters in a 6 x 9 in page, applies position CSS, and escapes all text.
+4. The response is `{ html }`. The editor loads it in a hidden iframe and calls `print()` so the user can save a PDF. No server-side PDF is produced.
+
+Fonts and colours go into a `<style>` block, so they are restricted to a conservative character set and hex colours. Positions are numbers and enum values only.
+
+## Layout editor
+
+`components/layout-editor.tsx` lets the user drag, use arrow keys, or type numbers to place the cover title, subtitle, author, and chapter headings. Values are percentages (0 to 100), stored in `userProject.elementPositions` and merged over the template defaults by `lib/positions.ts`. Chapter headings support alignment and a vertical offset.
+
+## LaTeX subset
+
+`lib/latex.ts` is a small reader. It does not run TeX.
+
+- Supported: `\title`, `\author`, `\subtitle`, `\chapter`, `\section`, `\subsection`, `\subsubsection`, `\textbf`, `\textit`, `\emph`, `\underline`, `\texttt`, `\textsc`, `itemize` and `enumerate` (nestable) with `\item`, `\\`, `\newline`, `\par`, escaped characters (`\% \& \$ \# \_ \{ \}`), `%` comments, `~`, `--`, `---`.
+- Ignored silently: preamble and layout commands such as `\documentclass`, `\maketitle`, `\tableofcontents`, `\newpage`, `\vspace`, size switches.
+- Removed with a warning: file, shell and macro commands (`\input`, `\include`, `\write`, `\def`, `\newcommand`, `\usepackage`, `\href`, `\url`, `\includegraphics` and similar).
+- Not supported: math, tables, figures, packages, custom macros. These are dropped or shown as text.
+- Limit: 200,000 characters (truncated with a warning). Output is escaped HTML shown in a sandboxed iframe.
+
+## Document import (premium)
+
+`lib/document-import.ts` turns a `.txt` or `.md` file into a template draft. It is a deterministic heuristic, not an AI model, and nothing leaves the browser.
+
+- Chapter detection: Markdown headings (`#` to `###`), lines such as "Chapter 3", "Part II", "Section one", numbered headings like `4. Title`, and short all-caps heading lines.
+- Title taken from a single top-level Markdown heading or a short first line without end punctuation. Author from a "By ..." or "Author: ..." line in the first 15 lines. Subtitle from a short line right after the title.
+- Style hints (cover style, fonts, accent colour, category) chosen by the heuristic from the text (one of six cover styles, each with preset fonts, colour and category).
+- Limits: 2 MB upload, 500,000 characters, 100 chapters. Accepted extensions: `.txt`, `.md`, `.markdown`.
+- The UI is limited to `accountType === 'premium'`, and the rules require premium for `source: 'ai'` templates.
+
+## Suggestions
+
+Non-creators send a suggestion (title, description, free-text changes, optional patch) to a published template. The creator sees pending ones on `/template/[id]/edit`. On approval, `lib/suggestion-patch.ts` sanitises the patch, which may change only name, description, accent colour, cover style, fonts and tags. The template patch (version incremented) and the suggestion status change are committed in one `writeBatch`. Free-text changes are advisory; the creator applies them by hand.
+
+## Tests
+
+`pnpm test` runs vitest tests in `tests/` for the LaTeX reader, document import, suggestion patches, compile validation, templates and the built-in backend. `pnpm test:rules` runs `firestore.rules` on the emulator. `pnpm test:e2e` runs Playwright against a build with the built-in backend (see [SETUP.md](./SETUP.md#tests)).

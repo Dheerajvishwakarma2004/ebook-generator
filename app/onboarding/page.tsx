@@ -1,22 +1,35 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { updateUserProfile } from '@/lib/auth'
+import { resolveRedirect } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
 
 type OnboardingStep = 'guide' | 'role-select' | 'profile'
 
 export default function OnboardingPage() {
   const router = useRouter()
-  const { firebaseUser, loading: authLoading } = useAuth()
+  const { user, userProfile, loading: authLoading, refreshProfile } = useAuth()
   const [step, setStep] = useState<OnboardingStep>('guide')
   const [bio, setBio] = useState('')
   const [userRole, setUserRole] = useState<'creator' | 'regular'>('regular')
   const [accountType, setAccountType] = useState<'free' | 'premium'>('free')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  // Unauthenticated users go to sign-up; completed users skip onboarding.
+  useEffect(() => {
+    if (authLoading) return
+    if (!user) {
+      router.replace('/signup')
+      return
+    }
+    if (userProfile?.onboardingCompleted) {
+      router.replace(resolveRedirect(new URLSearchParams(window.location.search)))
+    }
+  }, [authLoading, user, userProfile, router])
 
   if (authLoading) {
     return (
@@ -29,9 +42,8 @@ export default function OnboardingPage() {
     )
   }
 
-  if (!firebaseUser) {
-    router.push('/signup')
-    return null
+  if (!user) {
+    return null // redirecting in effect
   }
 
   const handleSkipGuide = () => {
@@ -51,13 +63,15 @@ export default function OnboardingPage() {
     setLoading(true)
 
     try {
-      await updateUserProfile(firebaseUser.uid, {
-        bio,
-        accountType,
-        userRole,
-        hasSeenGuide: true,
+      // Premium cannot be self-assigned (rules forbid client writes to accountType).
+      // The choice is stored as interest only; real upgrades need a server-side flow.
+      await updateUserProfile(user.uid, {
+        bio: bio.trim(),
+        premiumInterest: accountType === 'premium',
+        onboardingCompleted: true,
       })
-      router.push('/dashboard')
+      await refreshProfile().catch(() => null)
+      router.push(resolveRedirect(new URLSearchParams(window.location.search)))
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to update profile'
       setError(message)
@@ -80,7 +94,7 @@ export default function OnboardingPage() {
               </div>
               <h1 className="text-3xl font-bold text-foreground">Welcome to eBook Generator!</h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                Let's walk you through the key features
+                Let&apos;s walk you through the key features
               </p>
             </div>
 
@@ -291,9 +305,9 @@ export default function OnboardingPage() {
                   >
                     <div className="flex items-start justify-between">
                       <div>
-                        <h3 className="font-semibold text-foreground">Free</h3>
+                        <h3 className="font-semibold text-foreground">Free Creator</h3>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Create templates, earn revenue
+                          Create and use templates, and publish your own to the library
                         </p>
                       </div>
                       <div
@@ -321,9 +335,9 @@ export default function OnboardingPage() {
                   >
                     <div className="flex items-start justify-between">
                       <div>
-                        <h3 className="font-semibold text-foreground">Premium</h3>
+                        <h3 className="font-semibold text-foreground">Premium Creator (coming soon)</h3>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          AI builder + advanced features
+                          AI-powered template builder and advanced customization. Registers your interest; premium is not active yet.
                         </p>
                       </div>
                       <div

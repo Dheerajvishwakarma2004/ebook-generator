@@ -1,136 +1,297 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
-import { templates, type EBook } from '@/lib/templates'
-import { saveUserDraft, getUserDraft } from '@/lib/firestore'
+import type { EBook } from '@/lib/templates'
+import {
+  saveUserDraft,
+  getUserDraft,
+  getUserProject,
+  createUserProject,
+  updateUserProject,
+  clearUserDraft,
+} from '@/lib/firestore'
+import { repairChapters, resolveProjectTemplate, resolveTemplate, type ResolvedTemplate } from '@/lib/template-source'
+import { cleanPositions, mergePositions, type Positions } from '@/lib/positions'
 import EditorPanel from '@/components/editor-panel'
 import PreviewPanel from '@/components/preview-panel'
 import ActionBar from '@/components/action-bar'
+import LayoutEditor from '@/components/layout-editor'
 
-export default function EditorPage() {
+const DEFAULT_TEMPLATE_ID = 'classic-novel'
+
+function blankBook(templateId: string): EBook {
+  return {
+    title: 'My eBook',
+    author: 'Author Name',
+    subtitle: '',
+    templateId,
+    chapters: [{ id: '1', title: 'Chapter 1', content: 'Start writing here...' }],
+  }
+}
+
+function EditorContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const templateId = searchParams.get('template')
-  const { firebaseUser, loading: authLoading } = useAuth()
+  const templateParam = searchParams.get('template')
+  const projectParam = searchParams.get('project')
+  const draftParam = searchParams.get('draft')
+  const { user, loading: authLoading } = useAuth()
 
   const [ebook, setEbook] = useState<EBook | null>(null)
+  const [positions, setPositions] = useState<Positions>({})
+  const [resolved, setResolved] = useState<ResolvedTemplate | null>(null)
+  const [projectId, setProjectId] = useState<string | null>(null)
   const [previewHtml, setPreviewHtml] = useState('')
   const [isCompiling, setIsCompiling] = useState(false)
   const [status, setStatus] = useState<'idle' | 'saving' | 'compiling' | 'complete'>('idle')
   const [error, setError] = useState('')
-  const [templateName, setTemplateName] = useState('')
+  const [notice, setNotice] = useState('')
   const [isSavingDraft, setIsSavingDraft] = useState(false)
+  const [tab, setTab] = useState<'content' | 'layout'>('content')
+  const [pane, setPane] = useState<'edit' | 'preview'>('edit')
+  const [loadingBook, setLoadingBook] = useState(true)
 
-  // Check authentication (BYPASSED FOR TESTING)
+  // Latest values for the auto-save timer, and a dirty flag so it only writes real changes
+  const latest = useRef({ ebook, positions, projectId, resolved })
+  const dirty = useRef(false)
+  const loadedKey = useRef<string | null>(null)
+  const creating = useRef(false)
   useEffect(() => {
-    // Authentication check disabled for testing
-    // if (!authLoading && !firebaseUser) {
-    //   router.push(`/login?redirect=/editor${templateId ? '&template=' + templateId : ''}`)
-    // }
-  }, [firebaseUser, authLoading, router, templateId])
+    latest.current = { ebook, positions, projectId, resolved }
+  }, [ebook, positions, projectId, resolved])
 
+  const returnUrl = `/editor${searchParams.toString() ? `?${searchParams.toString()}` : ''}`
   useEffect(() => {
-    // Try to get from sessionStorage first
-    const stored = sessionStorage.getItem('selected-template')
-    if (stored) {
+    if (!authLoading && !user) {
+      router.replace(`/login?redirect=${encodeURIComponent(returnUrl)}`)
+    }
+  }, [user, authLoading, router, returnUrl])
+
+  // Load a project, a draft or a template. Runs once per distinct set of URL params.
+  useEffect(() => {
+    if (authLoading || !user) return
+    const key = `${projectParam ?? ''}|${templateParam ?? ''}|${draftParam ?? ''}`
+    if (loadedKey.current === key) return
+    // A project we just created in this session already has its state in memory
+    if (projectParam && projectParam === latest.current.projectId) {
+      loadedKey.current = key
+      return
+    }
+    loadedKey.current = key
+    let cancelled = false
+    let done = false
+
+    const load = async () => {
+      setLoadingBook(true)
+      setError('')
       try {
-        const template = JSON.parse(stored)
-        setEbook({
-          ...template.defaultContent,
-          templateId: template.id,
-        })
-        setTemplateName(template.name)
-        sessionStorage.removeItem('selected-template')
-        return
-      } catch {
-        // Fall through
+        if (projectParam) {
+          const project = await getUserProject(projectParam)
+          if (!project || project.userId !== user.uid) {
+            setError('Project not found')
+            return
+          }
+          const savedStyle = (project.customizations as { style?: ResolvedTemplate['style'] } | undefined)?.style
+          const tpl = await resolveProjectTemplate(project.templateId, savedStyle)
+          if (cancelled) return
+          setResolved(tpl)
+          if (!tpl?.template) setNotice('The original template is no longer available. Your book keeps its saved style.')
+          const repaired = repairChapters(project.chapters)
+          if (repaired.changed) {
+            // Older projects can have duplicate or blank chapter ids; store the fix
+            updateUserProject(project.id, { chapters: repaired.chapters }).catch((err) =>
+              console.error('Could not store repaired chapters:', err)
+            )
+          }
+          setEbook({
+            title: project.title,
+            author: project.author,
+            subtitle: project.subtitle,
+            chapters: repaired.chapters,
+            templateId: project.templateId,
+          })
+          setPositions(cleanPositions(project.elementPositions as Positions))
+          setProjectId(project.id)
+          return
+        }
+
+        if (draftParam) {
+          const draft = await getUserDraft(user.uid)
+          if (draft) {
+            const tpl = draft.templateId ? await resolveTemplate(draft.templateId) : null
+            if (cancelled) return
+            setResolved(tpl)
+            const repaired = repairChapters(draft.chapters)
+            const book = { ...draft, chapters: repaired.chapters }
+            if (repaired.changed) {
+              saveUserDraft(user.uid, book).catch((err) => console.error('Could not store repaired draft:', err))
+            }
+            setEbook(book)
+            setPositions({})
+            setProjectId(null)
+            setNotice('Resumed your saved draft.')
+            return
+          }
+          setNotice('No saved draft was found, starting a new book.')
+        }
+
+        const wanted = templateParam ?? DEFAULT_TEMPLATE_ID
+        const tpl = await resolveTemplate(wanted)
+        if (cancelled) return
+        if (!tpl || !tpl.template) {
+          setNotice('That template is not available. Starting with the default template.')
+          const fallback = await resolveTemplate(DEFAULT_TEMPLATE_ID)
+          setResolved(fallback)
+          setEbook(blankBook(DEFAULT_TEMPLATE_ID))
+        } else {
+          setResolved(tpl)
+          const d = tpl.template.defaultContent
+          setEbook({
+            title: d.title,
+            author: d.author,
+            subtitle: d.subtitle,
+            templateId: tpl.id,
+            chapters: d.chapters.map((c) => ({ ...c })),
+          })
+        }
+        setPositions({})
+        setProjectId(null)
+      } catch (err) {
+        console.error('Editor load error:', err)
+        setError('Could not load this project. Check your connection and try again.')
+      } finally {
+        done = true
+        if (!cancelled) {
+          dirty.current = false
+          setLoadingBook(false)
+        }
       }
     }
-
-    // Fallback: find template by URL param
-    if (templateId) {
-      const template = templates.find((t) => t.id === templateId)
-      if (template) {
-        setEbook({
-          ...template.defaultContent,
-          templateId: template.id,
-        })
-        setTemplateName(template.name)
-        return
-      }
+    load()
+    return () => {
+      cancelled = true
+      // Allow the effect to run again if React re-runs it (StrictMode) before finishing
+      if (!done) loadedKey.current = null
     }
+  }, [authLoading, user, projectParam, templateParam, draftParam])
 
-    // Default if nothing found
-    setEbook({
-      title: 'My eBook',
-      author: 'Author Name',
-      subtitle: '',
-      templateId: 'classic-novel',
-      chapters: [
-        { id: '1', title: 'Chapter 1', content: 'Start writing here...' },
-      ],
-    })
-    setTemplateName('Classic Novel')
-  }, [templateId])
+  const handleEbookChange = useCallback((next: EBook) => {
+    dirty.current = true
+    setEbook(next)
+  }, [])
 
-  // Auto-save draft every 30 seconds (BYPASSED FOR TESTING - using demo user)
+  const handlePositionsChange = useCallback((next: Positions) => {
+    dirty.current = true
+    setPositions(next)
+  }, [])
+
+  // Persist the book: update the project when there is one, otherwise create it
+  // (this is the moment template usage is logged), and keep a draft as a safety net.
+  const persist = useCallback(async (): Promise<string | null> => {
+    const { ebook: book, positions: pos, projectId: pid, resolved: tpl } = latest.current
+    if (!user || !book) return null
+    const fields = {
+      title: book.title,
+      author: book.author,
+      subtitle: book.subtitle ?? '',
+      chapters: book.chapters,
+      elementPositions: cleanPositions(pos),
+    }
+    if (pid) {
+      await updateUserProject(pid, fields)
+      dirty.current = false
+      return pid
+    }
+    if (creating.current) return null
+    creating.current = true
+    try {
+      const templateId = tpl?.id ?? book.templateId ?? DEFAULT_TEMPLATE_ID
+      const id = await createUserProject(user.uid, templateId, {
+        ...fields,
+        templateSource: tpl?.source ?? 'builtin',
+        customizations: tpl?.style && tpl.source === 'user' ? { style: tpl.style } : {},
+        status: 'draft',
+      })
+      latest.current.projectId = id
+      void clearUserDraft(user.uid)
+      setProjectId(id)
+      loadedKey.current = `${id}||`
+      window.history.replaceState(null, '', `/editor?project=${id}`)
+      dirty.current = false
+      return id
+    } finally {
+      creating.current = false
+    }
+  }, [user])
+
+  // Auto-save every 30 seconds while there are unsaved changes
   useEffect(() => {
-    if (!ebook) return
-
+    if (!user) return
     const interval = setInterval(async () => {
+      if (!dirty.current || !latest.current.ebook) return
       setIsSavingDraft(true)
       try {
-        // Use demo user ID when not authenticated
-        const userId = firebaseUser?.uid || 'demo-user-' + Date.now()
-        await saveUserDraft(userId, ebook)
+        if (latest.current.projectId) await persist()
+        else await saveUserDraft(user.uid, latest.current.ebook)
+        dirty.current = latest.current.projectId ? false : dirty.current
       } catch (err) {
-        console.error('Draft save error:', err)
+        console.error('Auto-save error:', err)
       } finally {
         setIsSavingDraft(false)
       }
     }, 30000)
-
     return () => clearInterval(interval)
-  }, [firebaseUser, ebook])
+  }, [user, persist])
 
   const handleSaveAndCompile = useCallback(async () => {
-    if (!ebook) return
+    const { ebook: book, positions: pos, resolved: tpl } = latest.current
+    if (!book) return
 
     setError('')
     setStatus('saving')
     setIsCompiling(true)
 
-    await new Promise((resolve) => setTimeout(resolve, 300))
-
     try {
-      const response = await fetch('/api/compile-ebook', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ebook),
-      })
-
-      if (!response.ok) {
-        throw new Error('Compilation failed')
+      try {
+        await persist()
+      } catch (err) {
+        console.error('Project save error:', err)
+        setError('Could not save to your account. Compiling anyway; try saving again later.')
       }
 
       setStatus('compiling')
-      await new Promise((resolve) => setTimeout(resolve, 400))
+      const merged = mergePositions(tpl?.positions, pos)
+      const response = await fetch('/api/compile-ebook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...book,
+          templateId: tpl?.id ?? book.templateId,
+          style: tpl?.style,
+          positions: Object.keys(merged).length ? merged : undefined,
+        }),
+      })
+
+      if (!response.ok) {
+        const body = await response.json().catch(() => null)
+        throw new Error(body?.error || 'Compilation failed')
+      }
 
       const data = await response.json()
       setPreviewHtml(data.html)
+      setPane('preview')
       setStatus('complete')
-
       setTimeout(() => setStatus('idle'), 2500)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'An error occurred'
-      setError(msg)
+      setError(err instanceof Error ? err.message : 'An error occurred')
       setStatus('idle')
     } finally {
       setIsCompiling(false)
     }
-  }, [ebook])
+  }, [persist])
 
   const handleDownloadPdf = useCallback(() => {
     const iframe = document.querySelector<HTMLIFrameElement>('#ebook-preview-frame')
@@ -138,7 +299,7 @@ export default function EditorPage() {
     iframe.contentWindow.print()
   }, [])
 
-  if (authLoading || !ebook) {
+  if (authLoading || loadingBook) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
@@ -146,69 +307,113 @@ export default function EditorPage() {
     )
   }
 
-  if (!firebaseUser) {
-    return null // Redirecting in useEffect
+  if (!user) return null // redirecting in effect
+
+  if (!ebook) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-background px-4 text-center">
+        <p className="text-sm text-destructive">{error || 'Nothing to edit'}</p>
+        <Link href="/dashboard" className="text-sm font-medium text-accent hover:underline">
+          Back to dashboard
+        </Link>
+      </div>
+    )
   }
+
+  const tabClass = (active: boolean) =>
+    `px-4 py-2 text-xs font-semibold uppercase tracking-wide border-b-2 transition-colors ${
+      active ? 'border-accent text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+    }`
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      {/* Top bar */}
-      <header className="flex items-center justify-between border-b border-border bg-card px-6 py-3">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.push('/')}
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 sm:px-6 sm:py-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+          <Link
+            href="/dashboard"
             className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
-            Templates
-          </button>
-          <div className="h-5 w-px bg-border" />
-          <div>
-            <p className="text-sm font-semibold text-foreground">{ebook.title || 'Untitled'}</p>
-            <p className="text-[10px] text-muted-foreground">{templateName} template</p>
+            Dashboard
+          </Link>
+          <Link href="/library" className="text-xs font-medium text-muted-foreground hover:text-foreground">
+            Library
+          </Link>
+          <div className="hidden h-5 w-px bg-border sm:block" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-foreground">{ebook.title || 'Untitled'}</p>
+            <p className="truncate text-[10px] text-muted-foreground">
+              {resolved ? `${resolved.name} template` : 'Custom style'}
+              {projectId ? ' | saved to your account' : ' | not saved yet'}
+            </p>
           </div>
         </div>
-        
-        {/* Draft save indicator */}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+
+        <div className="flex items-center gap-2 text-[11px] text-muted-foreground sm:text-xs" data-testid="autosave-indicator" aria-live="polite">
           {isSavingDraft ? (
             <>
               <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-              <span>Saving draft...</span>
+              <span>Saving...</span>
             </>
           ) : (
             <>
-              <svg className="h-3.5 w-3.5 text-green-500" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-              </svg>
-              <span>Draft auto-saved</span>
+              <span className="sm:hidden">{projectId ? 'Auto-saves every 30s' : 'Draft auto-saves'}</span>
+              <span className="hidden sm:inline">{projectId ? 'Click Save & Compile to store changes' : 'Click Save & Compile to create the project'}</span>
             </>
           )}
         </div>
       </header>
 
-      {/* Error */}
+      {notice && !error && (
+        <div className="border-b border-border bg-accent/10 px-6 py-2 text-xs text-foreground">{notice}</div>
+      )}
       {error && (
         <div className="border-b border-destructive/30 bg-destructive/10 px-6 py-3">
-          <div className="flex items-center gap-2">
-            <svg className="h-4 w-4 flex-shrink-0 text-destructive" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-            </svg>
-            <p className="text-xs text-destructive">{error}</p>
-          </div>
+          <p className="text-xs text-destructive" role="alert">{error}</p>
         </div>
       )}
 
-      {/* Editor + Preview */}
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex w-1/2 flex-col overflow-hidden border-r border-border bg-background">
+      <div className="flex border-b border-border bg-card lg:hidden" role="tablist" aria-label="Editor view">
+        {(['edit', 'preview'] as const).map((p) => (
+          <button
+            key={p}
+            role="tab"
+            aria-selected={pane === p}
+            className={`${tabClass(pane === p)} flex-1`}
+            onClick={() => setPane(p)}
+          >
+            {p === 'edit' ? 'Edit' : 'Preview'}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className={`${pane === 'edit' ? 'flex' : 'hidden'} w-full flex-col overflow-hidden border-border bg-background lg:flex lg:w-1/2 lg:border-r`}>
+          <div className="flex border-b border-border bg-card px-4" role="tablist">
+            <button role="tab" aria-selected={tab === 'content'} className={tabClass(tab === 'content')} onClick={() => setTab('content')}>
+              Content
+            </button>
+            <button role="tab" aria-selected={tab === 'layout'} className={tabClass(tab === 'layout')} onClick={() => setTab('layout')}>
+              Layout
+            </button>
+          </div>
           <div className="flex-1 overflow-y-auto">
-            <EditorPanel ebook={ebook} setEbook={setEbook} />
+            {tab === 'content' ? (
+              <EditorPanel ebook={ebook} setEbook={handleEbookChange} />
+            ) : (
+              <div className="p-4 sm:p-8">
+                <LayoutEditor
+                  positions={positions}
+                  onChange={handlePositionsChange}
+                  text={{ title: ebook.title, subtitle: ebook.subtitle, author: ebook.author }}
+                />
+              </div>
+            )}
           </div>
         </div>
-        <div className="w-1/2 overflow-hidden">
+        <div className={`${pane === 'preview' ? 'block' : 'hidden'} w-full overflow-hidden lg:block lg:w-1/2`}>
           <PreviewPanel previewHtml={previewHtml} isCompiling={isCompiling} />
         </div>
       </div>
@@ -221,5 +426,19 @@ export default function EditorPage() {
         status={status}
       />
     </div>
+  )
+}
+
+export default function EditorPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-screen items-center justify-center bg-background">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
+        </div>
+      }
+    >
+      <EditorContent />
+    </Suspense>
   )
 }

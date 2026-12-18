@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, useEffect, useCallback } from 'react'
-import type { EBookTemplate } from '@/lib/templates'
+import { accentOnDark, type EBookTemplate } from '@/lib/templates'
 import TemplatePreview from './template-preview'
 
 interface TemplateCardProps {
@@ -12,10 +12,10 @@ interface TemplateCardProps {
 
 export default function TemplateCard({ template, onSelect, requiresAuth }: TemplateCardProps) {
   const cardRef = useRef<HTMLButtonElement>(null)
-  const [hovered, setHovered] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
   const [popoverSide, setPopoverSide] = useState<'right' | 'left'>('right')
-  const timerRef = useRef<ReturnType<typeof setTimeout>>()
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const accent = accentOnDark(template)
 
   const handleMouseEnter = useCallback(() => {
     timerRef.current = setTimeout(() => {
@@ -27,12 +27,10 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
       }
       setShowPreview(true)
     }, 400)
-    setHovered(true)
   }, [])
 
   const handleMouseLeave = useCallback(() => {
     clearTimeout(timerRef.current)
-    setHovered(false)
     setShowPreview(false)
   }, [])
 
@@ -41,13 +39,13 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
   }, [])
 
   return (
-    <div className="relative">
+    <div className="relative h-full">
       <button
         ref={cardRef}
         onClick={() => onSelect(template)}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className="group flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-all hover:border-foreground/20 hover:shadow-lg hover:shadow-black/20"
+        className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:border-foreground/20 hover:shadow-lg hover:shadow-black/20"
       >
         <div className={`relative flex h-52 items-center justify-center bg-gradient-to-br ${template.accentBg} p-6`}>
           <div className="absolute inset-0 bg-black/10 transition-all group-hover:bg-black/0" />
@@ -62,26 +60,29 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
           )}
           <div className="relative z-10 flex flex-col items-center gap-2 text-center">
             <CoverIcon style={template.coverStyle} />
-            <span className="text-sm font-bold tracking-wide text-white/90">
+            <span className="line-clamp-2 text-sm font-bold tracking-wide text-white/90">
               {template.defaultContent.title}
             </span>
-            <span className="text-xs text-white/50">
+            <span className="line-clamp-1 text-xs text-white/75">
               {template.defaultContent.author}
             </span>
           </div>
         </div>
 
         <div className="flex flex-1 flex-col gap-2 p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">{template.name}</h3>
-            <span className="rounded-full bg-foreground/5 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
+              <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: accent }} />
+              <span className="truncate">{template.name}</span>
+            </h3>
+            <span className="shrink-0 rounded-full bg-foreground/5 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
               {template.category}
             </span>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {template.description}
           </p>
-          <div className="mt-auto flex items-center gap-1 pt-3 text-xs font-medium text-accent opacity-0 transition-opacity group-hover:opacity-100">
+          <div style={{ color: accent }} className="mt-auto flex items-center gap-1 pt-3 text-xs font-medium transition-opacity md:opacity-0 md:group-hover:opacity-100 group-focus-visible:opacity-100">
             Use this template
             <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -93,7 +94,7 @@ export default function TemplateCard({ template, onSelect, requiresAuth }: Templ
       {/* Hover preview popover */}
       {showPreview && (
         <div
-          className={`pointer-events-none absolute top-0 z-50 animate-in fade-in-0 zoom-in-95 ${
+          className={`pointer-events-none absolute top-0 z-50 hidden animate-in md:block fade-in-0 zoom-in-95 ${
             popoverSide === 'right' ? 'left-full ml-4' : 'right-full mr-4'
           }`}
           style={{ animationDuration: '150ms' }}

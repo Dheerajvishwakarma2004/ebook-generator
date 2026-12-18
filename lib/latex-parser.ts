@@ -109,7 +109,7 @@ function extractChapters(latexCode: string): Array<{
  */
 function extractAndCleanContent(text: string): string {
   // Remove common LaTeX commands and environments
-  let content = text
+  const content = text
     // Remove \textbf{...}, \textit{...}, \texttt{...}, etc.
     .replace(/\\text\w+\s*\{([^}]+)\}/g, '$1')
     // Remove \emph{...}, \bf{...}, etc.
