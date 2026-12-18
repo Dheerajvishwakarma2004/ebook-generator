@@ -20,7 +20,7 @@ Being direct about the current state: the rules file is long and clever (batch p
 | Concern | Status | Why |
 | --- | --- | --- |
 | Usage counter integrity | Weak | A signed-in user can create a project with a fresh id, get one usage log, and bump the counter by 1. Loop that and the count grows without limit. Rules cannot rate limit or detect "real" use. Fake accounts make it worse. |
-| Revenue share | Not enforced | The 0 to 70 percent value is only a number validated on write. There is no payout system. The earnings page is an estimate (`NEXT_PUBLIC_AD_REVENUE_PER_USE`, default 0.05 USD). Do not present it as money owed. |
+| Revenue share | Not enforced | New templates get a fixed 30 percent share, a number validated on write (0 to 70). Payouts are a future implementation and there is no payout system today. The UI shows no earnings estimate. Do not present it as money owed. |
 | Rate limits | None | Firestore rules cannot count requests. Abuse protection is Firebase App Check plus quotas. |
 | Account abuse | Weak | Email/Password sign-up has no email verification gate in the rules. Anyone can create many accounts. |
 | Compile API | Open | `/api/compile-ebook` runs for anyone. Input is validated, but there is no auth or throttling. |
@@ -76,7 +76,7 @@ Lock-in: Firebase Auth is the lowest lock-in part of Firebase because `auth:expo
 
 ## What to do instead (ordered)
 
-1. Run the rules against the emulator with `@firebase/rules-unit-testing` and cover: profile write limits, template create, creator-only edits, the usage batch (allowed once, rejected twice, rejected for own template), suggestions, revenue is read-only. About 1 to 2 days. This is the highest value item.
+1. Run the rules against the emulator with `@firebase/rules-unit-testing` (done: `pnpm test:rules`, tests in `tests/rules/`) and cover: profile write limits, template create, creator-only edits, the usage batch (allowed once, rejected twice, rejected for own template), suggestions, revenue is read-only. About 1 to 2 days. This is the highest value item.
 2. Run the checklist in [FIREBASE_SETUP.md](./FIREBASE_SETUP.md) against a real project. About 0.5 day.
 3. Turn on Firebase App Check (reCAPTCHA Enterprise or v3) and enforce it for Firestore and Auth. About 0.5 day.
 4. Require verified email before users can publish templates or have uses counted (`request.auth.token.email_verified` in rules). About 0.5 day.

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: switchable backend fixes
+
+- Lines starting with `- `, `* ` or `1. ` now render as bullet or numbered lists in compiled books for every template (`contentToHtml` in `lib/latex.ts`).
+- The autosave indicator in the editor is visible on small screens.
+- Opening an older project or draft repairs duplicate or blank chapter ids and saves the fix.
+- A project whose community template was deleted still opens with its saved style.
+- Template accents are readable on the dark UI (Portfolio Lookbook gets `darkAccent`, others are lightened to 4.5:1). Print accents are unchanged.
+- Revenue share is now a fixed 30 percent creator perk with a short note on the publish page. Earnings estimates were removed from the dashboard and template pages. Payouts are a future implementation.
+- Added Firestore rules emulator tests (`pnpm test:rules`, needs Java).
+- Added a backend switch (Firebase or Built-in) to the navigation.
+
 ## Unreleased: full overhaul
 
 ### Tooling

@@ -197,7 +197,7 @@ export default function TemplateBuilderPage() {
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground">Create Template</h1>
           <p className="mt-2 text-muted-foreground">
-            Design a template, publish it from the next page and earn an estimated share of ad revenue when others use it
+            Design a template, then publish it to the library from the next page
           </p>
         </div>
 

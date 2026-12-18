@@ -9,7 +9,7 @@ Next.js (App Router) front end, Firebase Auth and Firestore for accounts and dat
 | `/` | `app/page.tsx` | Landing page and built-in template picker. Starting a template sends signed-out users to `/login` and keeps the template choice |
 | `/login`, `/signup` | `app/login`, `app/signup` | Email/password and Google sign-in. Honour `?redirect=` (same-origin paths only, see `lib/redirect.ts`) |
 | `/onboarding` | `app/onboarding/page.tsx` | First-run profile step. Records `premiumInterest` only, never grants premium |
-| `/dashboard` | `app/dashboard/page.tsx` | Projects (open, delete, resume draft), published templates, estimated earnings, pending suggestion badges |
+| `/dashboard` | `app/dashboard/page.tsx` | Projects (open, delete, resume draft), published templates, pending suggestion badges |
 | `/library` | `app/library/page.tsx` | Browse and search published community templates and built-ins |
 | `/library/[id]` | `app/library/[id]/page.tsx` | Template detail, "Use this template", suggestion form for non-creators |
 | `/editor` | `app/editor/page.tsx` | Chapter editor, live preview, layout editor, compile and print |
@@ -51,11 +51,11 @@ Built-in templates live in `lib/templates.ts` and are not in Firestore. `UserPro
 
 Indexes are in `firestore.indexes.json`. Rules are in `firestore.rules` and are described in [SECURITY.md](./SECURITY.md).
 
-### Template usage and revenue estimate
+### Template usage and revenue share
 
 Using a community template runs one batched write: create the project, create the usage log, and increment `usageCount` by 1. The rules require all three together, so each project counts once and creators cannot change their own counter.
 
-The dashboard shows `usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100` (`lib/revenue.ts`, default 0.05 USD per use). It is labelled an estimate. There is no ad network and nothing is paid out. The creator share is capped at 70 percent (`MAX_REVENUE_SHARE`; the default is 30, `DEFAULT_REVENUE_SHARE`) in the UI, `publishTemplate`, and the rules.
+Publishing stores a fixed creator revenue share of 30 percent (`DEFAULT_REVENUE_SHARE` in `lib/revenue.ts`). `publishTemplate` and the rules still accept 0 to 70 percent (`MAX_REVENUE_SHARE`) so older templates stay valid. Payouts are a future implementation: there is no ad network and nothing is paid out. `estimateEarnings` (`usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100`) remains for the backend revenue summary but is not shown in the UI.
 
 ## Compile pipeline
 

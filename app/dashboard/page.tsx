@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
-import { estimateEarnings } from '@/lib/revenue'
 import { getUserTemplates, getUserProjects, deleteUserProject, getPendingSuggestionCounts, getUserDraft } from '@/lib/firestore'
 import { logOut } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -98,10 +97,6 @@ export default function DashboardPage() {
     return null
   }
 
-  const estimatedEarnings = templates
-    .filter((t) => t.isPublished)
-    .reduce((sum, t) => sum + estimateEarnings(t.usageCount, t.revenuePercentage), 0)
-
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -119,9 +114,6 @@ export default function DashboardPage() {
               <div className="text-right">
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">
                   {userProfile?.accountType === 'premium' ? '⭐ Premium' : 'Free'}
-                </p>
-                <p className="text-sm font-semibold text-foreground">
-                  ${estimatedEarnings.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">est.</span>
                 </p>
               </div>
               <Link href="/library" className="text-sm font-medium text-muted-foreground hover:text-foreground">
@@ -253,7 +245,7 @@ export default function DashboardPage() {
             {templates.length === 0 ? (
               <div className="rounded-lg border border-border bg-card p-12 text-center">
                 <p className="text-sm text-muted-foreground">
-                  No templates yet. Create one and start earning!
+                  No templates yet. Create one and share it in the library.
                 </p>
                 <Link href="/template-builder">
                   <Button variant="outline" className="mt-4 bg-transparent">
@@ -290,12 +282,6 @@ export default function DashboardPage() {
                         </span>
                       </div>
                     </div>
-                    {template.isPublished && (
-                      <p className="mt-3 text-xs text-muted-foreground">
-                        {template.revenuePercentage}% revenue share, about $
-                        {estimateEarnings(template.usageCount, template.revenuePercentage).toFixed(2)} earned (estimate)
-                      </p>
-                    )}
                     <Link href={`/template/${template.id}/edit`} className="mt-3 inline-block text-xs font-medium text-accent hover:underline">
                       {template.isPublished ? 'Manage' : 'Edit and publish'}
                     </Link>

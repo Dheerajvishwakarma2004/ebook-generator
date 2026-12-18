@@ -47,7 +47,7 @@ cp .env.local.example .env.local
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | yes | Firebase web config |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | yes | Firebase web config |
 | `NEXT_PUBLIC_USE_EMULATOR` | no | `true` in development connects Auth (9099), Firestore (8080) and Storage (9199) emulators |
-| `NEXT_PUBLIC_AD_REVENUE_PER_USE` | no | Estimated gross ad revenue in USD per template use, default `0.05`. Only used for the earnings estimate |
+| `NEXT_PUBLIC_AD_REVENUE_PER_USE` | no | Estimated gross ad revenue in USD per template use, default `0.05`. Only used by the backend revenue summary (payouts are a future implementation) |
 
 Without the Firebase variables the app still builds and the public pages and compile API work. Anything that needs Firebase fails at runtime and `lib/firebase.ts` logs an error to the console.
 
@@ -72,6 +72,7 @@ You can also paste `firestore.rules` into the console (Firestore, Rules) for a q
 ```bash
 pnpm dev        # http://localhost:3000
 pnpm test       # vitest unit tests
+pnpm test:rules # Firestore rules tests on the emulator (needs Java 11+, uses port 8181)
 pnpm lint       # eslint
 pnpm exec tsc --noEmit
 pnpm build && pnpm start

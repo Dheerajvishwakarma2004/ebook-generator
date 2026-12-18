@@ -1,6 +1,6 @@
 # eBook Generator
 
-A web app for writing ebooks from templates and for creating and sharing templates. Authors pick a template, write chapters, adjust the layout, and print to PDF. Template creators can publish templates to a shared library and see an estimated ad revenue share based on how often they are used.
+A web app for writing ebooks from templates and for creating and sharing templates. Authors pick a template, write chapters, adjust the layout, and print to PDF. Template creators can publish templates to a shared library.
 
 ## Features
 
@@ -8,11 +8,11 @@ A web app for writing ebooks from templates and for creating and sharing templat
 - Six built-in templates and a community template library
 - Editor with live preview, autosaved drafts, saved projects, and a layout editor for cover and chapter heading positions
 - Template builder: visual, LaTeX (safe subset), or premium document import (`.txt`, `.md`)
-- Publish with a revenue share of up to 70 percent and see estimated earnings
+- Publish templates to the library (creators get a fixed 30 percent revenue share perk; payouts are a future implementation and nothing is paid out today)
 - Suggest changes to someone else's template, with creator approval
 - Compile API that returns print-ready 6 x 9 in HTML
 
-Some requested ideas were deliberately not built (real ad payouts, full TeX, LLM generation, `.docx`/`.pdf` import, self-service premium purchase). See [docs/FEATURES.md](docs/FEATURES.md) for status and reasons.
+Some requested ideas were deliberately not built (ad payouts, planned as a future implementation; full TeX, LLM generation, `.docx`/`.pdf` import, self-service premium purchase). See [docs/FEATURES.md](docs/FEATURES.md) for status and reasons.
 
 ## Tech stack
 
@@ -49,7 +49,7 @@ app/            Routes (landing, auth, onboarding, dashboard, library, editor,
                 template-builder, template/[id]/edit) and api/compile-ebook
 components/     App components; components/ui is shadcn/ui
 lib/            Firebase, auth, Firestore access, types, LaTeX reader,
-                document import, validation, revenue estimate
+                document import, validation, revenue share constants
 tests/          vitest tests
 docs/           Documentation (docs/internal is owner-only notes)
 firestore.rules, firestore.indexes.json, firebase.json   Firebase config

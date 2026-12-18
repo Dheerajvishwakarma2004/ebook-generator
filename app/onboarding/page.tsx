@@ -99,7 +99,7 @@ export default function OnboardingPage() {
                     <div>
                       <h3 className="font-semibold text-foreground">Free Creator</h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        Create and use templates, earn revenue from your published templates
+                        Create and use templates, and publish your own to the library
                       </p>
                     </div>
                     <div
@@ -129,7 +129,7 @@ export default function OnboardingPage() {
                     <div>
                       <h3 className="font-semibold text-foreground">Premium Creator (coming soon)</h3>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        AI-powered template builder, advanced customization, higher revenue share. Registers your interest; premium is not active yet.
+                        AI-powered template builder and advanced customization. Registers your interest; premium is not active yet.
                       </p>
                     </div>
                     <div
