@@ -21,3 +21,6 @@ next-env.d.ts
 .agents/
 test-results/
 playwright-report/
+
+# Custom backend SQLite database
+.data/
