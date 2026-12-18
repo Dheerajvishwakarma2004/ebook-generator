@@ -38,7 +38,7 @@ function EditorContent() {
   const templateParam = searchParams.get('template')
   const projectParam = searchParams.get('project')
   const draftParam = searchParams.get('draft')
-  const { firebaseUser, loading: authLoading } = useAuth()
+  const { user, loading: authLoading } = useAuth()
 
   const [ebook, setEbook] = useState<EBook | null>(null)
   const [positions, setPositions] = useState<Positions>({})
@@ -65,14 +65,14 @@ function EditorContent() {
 
   const returnUrl = `/editor${searchParams.toString() ? `?${searchParams.toString()}` : ''}`
   useEffect(() => {
-    if (!authLoading && !firebaseUser) {
+    if (!authLoading && !user) {
       router.replace(`/login?redirect=${encodeURIComponent(returnUrl)}`)
     }
-  }, [firebaseUser, authLoading, router, returnUrl])
+  }, [user, authLoading, router, returnUrl])
 
   // Load a project, a draft or a template. Runs once per distinct set of URL params.
   useEffect(() => {
-    if (authLoading || !firebaseUser) return
+    if (authLoading || !user) return
     const key = `${projectParam ?? ''}|${templateParam ?? ''}|${draftParam ?? ''}`
     if (loadedKey.current === key) return
     // A project we just created in this session already has its state in memory
@@ -90,7 +90,7 @@ function EditorContent() {
       try {
         if (projectParam) {
           const project = await getUserProject(projectParam)
-          if (!project || project.userId !== firebaseUser.uid) {
+          if (!project || project.userId !== user.uid) {
             setError('Project not found')
             return
           }
@@ -117,7 +117,7 @@ function EditorContent() {
         }
 
         if (draftParam) {
-          const draft = await getUserDraft(firebaseUser.uid)
+          const draft = await getUserDraft(user.uid)
           if (draft) {
             const tpl = draft.templateId ? await resolveTemplate(draft.templateId) : null
             if (cancelled) return
@@ -169,7 +169,7 @@ function EditorContent() {
       // Allow the effect to run again if React re-runs it (StrictMode) before finishing
       if (!done) loadedKey.current = null
     }
-  }, [authLoading, firebaseUser, projectParam, templateParam, draftParam])
+  }, [authLoading, user, projectParam, templateParam, draftParam])
 
   const handleEbookChange = useCallback((next: EBook) => {
     dirty.current = true
@@ -185,7 +185,7 @@ function EditorContent() {
   // (this is the moment template usage is logged), and keep a draft as a safety net.
   const persist = useCallback(async (): Promise<string | null> => {
     const { ebook: book, positions: pos, projectId: pid, resolved: tpl } = latest.current
-    if (!firebaseUser || !book) return null
+    if (!user || !book) return null
     const fields = {
       title: book.title,
       author: book.author,
@@ -202,14 +202,14 @@ function EditorContent() {
     creating.current = true
     try {
       const templateId = tpl?.id ?? book.templateId ?? DEFAULT_TEMPLATE_ID
-      const id = await createUserProject(firebaseUser.uid, templateId, {
+      const id = await createUserProject(user.uid, templateId, {
         ...fields,
         templateSource: tpl?.source ?? 'builtin',
         customizations: tpl?.style && tpl.source === 'user' ? { style: tpl.style } : {},
         status: 'draft',
       })
       latest.current.projectId = id
-      void clearUserDraft(firebaseUser.uid)
+      void clearUserDraft(user.uid)
       setProjectId(id)
       loadedKey.current = `${id}||`
       window.history.replaceState(null, '', `/editor?project=${id}`)
@@ -218,17 +218,17 @@ function EditorContent() {
     } finally {
       creating.current = false
     }
-  }, [firebaseUser])
+  }, [user])
 
   // Auto-save every 30 seconds while there are unsaved changes
   useEffect(() => {
-    if (!firebaseUser) return
+    if (!user) return
     const interval = setInterval(async () => {
       if (!dirty.current || !latest.current.ebook) return
       setIsSavingDraft(true)
       try {
         if (latest.current.projectId) await persist()
-        else await saveUserDraft(firebaseUser.uid, latest.current.ebook)
+        else await saveUserDraft(user.uid, latest.current.ebook)
         dirty.current = latest.current.projectId ? false : dirty.current
       } catch (err) {
         console.error('Auto-save error:', err)
@@ -237,7 +237,7 @@ function EditorContent() {
       }
     }, 30000)
     return () => clearInterval(interval)
-  }, [firebaseUser, persist])
+  }, [user, persist])
 
   const handleSaveAndCompile = useCallback(async () => {
     const { ebook: book, positions: pos, resolved: tpl } = latest.current
@@ -300,7 +300,7 @@ function EditorContent() {
     )
   }
 
-  if (!firebaseUser) return null // redirecting in effect
+  if (!user) return null // redirecting in effect
 
   if (!ebook) {
     return (

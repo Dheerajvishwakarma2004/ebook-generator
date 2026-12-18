@@ -12,7 +12,7 @@ import type { Template, UserProject } from '@/lib/types'
 
 export default function DashboardPage() {
   const router = useRouter()
-  const { firebaseUser, userProfile, loading: authLoading, refreshProfile } = useAuth()
+  const { user, userProfile, loading: authLoading, refreshProfile } = useAuth()
   const [templates, setTemplates] = useState<Template[]>([])
   const [projects, setProjects] = useState<UserProject[]>([])
   const [loading, setLoading] = useState(true)
@@ -25,7 +25,7 @@ export default function DashboardPage() {
     // Wait for auth to finish loading before checking
     if (authLoading) return
 
-    if (!firebaseUser) {
+    if (!user) {
       router.push('/login')
       return
     }
@@ -42,10 +42,10 @@ export default function DashboardPage() {
       setLoading(true)
       try {
         const [userTemplates, userProjects, counts, draft] = await Promise.all([
-          getUserTemplates(firebaseUser.uid),
-          getUserProjects(firebaseUser.uid),
-          getPendingSuggestionCounts(firebaseUser.uid),
-          getUserDraft(firebaseUser.uid),
+          getUserTemplates(user.uid),
+          getUserProjects(user.uid),
+          getPendingSuggestionCounts(user.uid),
+          getUserDraft(user.uid),
         ])
         setTemplates(userTemplates)
         setProjects(userProjects.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)))
@@ -60,7 +60,7 @@ export default function DashboardPage() {
 
     loadData()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the signed-in user or onboarding state changes
-  }, [firebaseUser, authLoading, router, userProfile?.onboardingCompleted])
+  }, [user, authLoading, router, userProfile?.onboardingCompleted])
 
   const handleDeleteProject = async (project: UserProject) => {
     if (!window.confirm(`Delete "${project.title}"? This cannot be undone.`)) return
@@ -93,7 +93,7 @@ export default function DashboardPage() {
     )
   }
 
-  if (!firebaseUser) {
+  if (!user) {
     return null
   }
 

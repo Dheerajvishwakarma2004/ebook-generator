@@ -21,7 +21,7 @@ import type { Template, TemplateSuggestion } from '@/lib/types'
 export default function TemplateEditPage() {
   const router = useRouter()
   const params = useParams()
-  const { firebaseUser, loading: authLoading } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const templateId = params.id as string
 
   const [template, setTemplate] = useState<Template | null>(null)
@@ -38,7 +38,7 @@ export default function TemplateEditPage() {
   useEffect(() => {
     // Wait for auth to resolve; otherwise a page refresh bounces signed-in users to /login
     if (authLoading) return
-    if (!firebaseUser) {
+    if (!user) {
       router.replace(`/login?redirect=${encodeURIComponent(`/template/${templateId}/edit`)}`)
       return
     }
@@ -50,7 +50,7 @@ export default function TemplateEditPage() {
           setError('Template not found')
           return
         }
-        if (tmpl.creatorId !== firebaseUser.uid) {
+        if (tmpl.creatorId !== user.uid) {
           // Only the creator can edit or publish. Everyone else gets the read-only library page.
           router.replace(`/library/${templateId}`)
           return
@@ -58,7 +58,7 @@ export default function TemplateEditPage() {
         setTemplate(tmpl)
         setRevenuePercentage(Math.min(tmpl.revenuePercentage, MAX_REVENUE_SHARE))
         setTags(tmpl.tags || [])
-        setSuggestions(await getTemplateSuggestions(templateId, firebaseUser.uid))
+        setSuggestions(await getTemplateSuggestions(templateId, user.uid))
       } catch {
         setError('Failed to load template')
       } finally {
@@ -67,7 +67,7 @@ export default function TemplateEditPage() {
     }
 
     loadTemplate()
-  }, [firebaseUser, authLoading, templateId, router])
+  }, [user, authLoading, templateId, router])
 
   const handleAddTag = () => {
     if (tagInput.trim() && !tags.includes(tagInput.trim())) {

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 
 export default function OnboardingPage() {
   const router = useRouter()
-  const { firebaseUser, userProfile, loading: authLoading, refreshProfile } = useAuth()
+  const { user, userProfile, loading: authLoading, refreshProfile } = useAuth()
   const [bio, setBio] = useState('')
   const [accountType, setAccountType] = useState<'free' | 'premium'>('free') // 'premium' only records interest, see handleComplete
   const [loading, setLoading] = useState(false)
@@ -18,14 +18,14 @@ export default function OnboardingPage() {
   // Unauthenticated users go to sign-up; completed users skip onboarding.
   useEffect(() => {
     if (authLoading) return
-    if (!firebaseUser) {
+    if (!user) {
       router.replace('/signup')
       return
     }
     if (userProfile?.onboardingCompleted) {
       router.replace(resolveRedirect(new URLSearchParams(window.location.search)))
     }
-  }, [authLoading, firebaseUser, userProfile, router])
+  }, [authLoading, user, userProfile, router])
 
   if (authLoading) {
     return (
@@ -38,7 +38,7 @@ export default function OnboardingPage() {
     )
   }
 
-  if (!firebaseUser) {
+  if (!user) {
     return null // redirecting in effect
   }
 
@@ -49,7 +49,7 @@ export default function OnboardingPage() {
     try {
       // Premium cannot be self-assigned (rules forbid client writes to accountType).
       // The choice is stored as interest only; real upgrades need a server-side flow.
-      await updateUserProfile(firebaseUser.uid, {
+      await updateUserProfile(user.uid, {
         bio: bio.trim(),
         premiumInterest: accountType === 'premium',
         onboardingCompleted: true,
