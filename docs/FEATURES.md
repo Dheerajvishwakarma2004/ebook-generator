@@ -40,6 +40,10 @@ In the editor, the layout editor moves the cover title, subtitle and author and 
 
 `/library` lists published templates. Anyone can use one, which copies its content into their own project. Only the creator can edit, publish or delete a template (rules enforce this). Other users can send suggestions, and the creator approves or rejects them. An approved suggestion with a patch updates the template's name, description, accent colour, cover style, fonts or tags and bumps `version`.
 
+## Backend switch
+
+A Firebase / Built-in switch in the navigation changes the active backend. The built-in backend has accounts, projects, templates, usage counting and suggestions, but no Google sign-in, no email delivery (password reset cannot be completed) and no migration of data between backends. See [BACKEND_DECISION.md](./BACKEND_DECISION.md).
+
 ## Dropped or limited, with reasons
 
 | Item | Status | Reason |

@@ -4,7 +4,8 @@ A web app for writing ebooks from templates and for creating and sharing templat
 
 ## Features
 
-- Email/password and Google sign-in with onboarding
+- Email/password and Google sign-in with onboarding (Google is Firebase only)
+- Switch between the Firebase backend and a built-in SQLite backend from the navigation (no data migration between them, see [docs/BACKEND_DECISION.md](docs/BACKEND_DECISION.md))
 - Six built-in templates and a community template library
 - Editor with live preview, autosaved drafts, saved projects, and a layout editor for cover and chapter heading positions
 - Template builder: visual, LaTeX (safe subset), or premium document import (`.txt`, `.md`)
@@ -16,7 +17,7 @@ Some requested ideas were deliberately not built (ad payouts, planned as a futur
 
 ## Tech stack
 
-Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui (Radix), Firebase Auth and Firestore, vitest, ESLint.
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui (Radix), Firebase Auth and Firestore or a built-in SQLite backend (`node:sqlite`), vitest, Playwright, ESLint.
 
 ## Quick start
 
@@ -30,7 +31,7 @@ Deploy `firestore.rules` and `firestore.indexes.json` to your Firebase project b
 
 ## Environment variables
 
-See `.env.local.example`. All are `NEXT_PUBLIC_*`: the six `NEXT_PUBLIC_FIREBASE_*` values, `NEXT_PUBLIC_USE_EMULATOR` (optional), and `NEXT_PUBLIC_AD_REVENUE_PER_USE` (optional, default 0.05). Descriptions are in [docs/SETUP.md](docs/SETUP.md#3-environment-variables).
+See `.env.local.example`. Firebase: the six `NEXT_PUBLIC_FIREBASE_*` values, `NEXT_PUBLIC_USE_EMULATOR` (optional) and `NEXT_PUBLIC_AD_REVENUE_PER_USE` (optional, default 0.05). Backend: `NEXT_PUBLIC_BACKEND` (`firebase` or `custom`), and for the built-in backend `CUSTOM_DB_PATH`, `CUSTOM_COOKIE_SECURE`, `CUSTOM_ALLOWED_ORIGINS`, `CUSTOM_TRUST_PROXY`. Descriptions are in [docs/SETUP.md](docs/SETUP.md#3-environment-variables).
 
 ## Scripts
 
@@ -40,15 +41,17 @@ See `.env.local.example`. All are `NEXT_PUBLIC_*`: the six `NEXT_PUBLIC_FIREBASE
 | `pnpm build` / `pnpm start` | Production build and server |
 | `pnpm lint` | ESLint |
 | `pnpm test` | Unit tests (vitest) |
+| `pnpm test:e2e` | Browser tests (Playwright, built-in backend) |
+| `pnpm test:rules` | Firestore rules tests (emulator, needs Java) |
 | `pnpm exec tsc --noEmit` | Type check |
 
 ## Project structure
 
 ```
 app/            Routes (landing, auth, onboarding, dashboard, library, editor,
-                template-builder, template/[id]/edit) and api/compile-ebook
+                template-builder, template/[id]/edit), api/compile-ebook, api/backend
 components/     App components; components/ui is shadcn/ui
-lib/            Firebase, auth, Firestore access, types, LaTeX reader,
+lib/            Backend provider, built-in backend (lib/server), Firebase, auth, Firestore access, types, LaTeX reader,
                 document import, validation, revenue share constants
 tests/          vitest tests
 docs/           Documentation (docs/internal is owner-only notes)

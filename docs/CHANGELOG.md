@@ -9,7 +9,9 @@
 - Template accents are readable on the dark UI (Portfolio Lookbook gets `darkAccent`, others are lightened to 4.5:1). Print accents are unchanged.
 - Revenue share is now a fixed 30 percent creator perk with a short note on the publish page. Earnings estimates were removed from the dashboard and template pages. Payouts are a future implementation.
 - Added Firestore rules emulator tests (`pnpm test:rules`, needs Java).
-- Added a backend switch (Firebase or Built-in) to the navigation.
+- Added a built-in backend (SQLite, scrypt, session cookies, CSRF, in-memory rate limit, server-side usage counting) under `/api/backend`, and a backend switch (Firebase or Built-in) in the navigation. Google sign-in is hidden on the built-in backend. Password reset on it is request only. There is no data migration between backends.
+- Added 18 Playwright browser tests (`pnpm test:e2e`). They found and fixed two bugs: logout from the dashboard landed on `/login`, and a missing-Firebase error was logged on every page of the built-in backend.
+- Rewrote `docs/BACKEND_DECISION.md`, and updated SETUP, ARCHITECTURE, SECURITY (rule to route mapping), API and FEATURES.
 
 ## Unreleased: full overhaul
 

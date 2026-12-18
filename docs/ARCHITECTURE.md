@@ -27,9 +27,23 @@ Next.js (App Router) front end, Firebase Auth and Firestore for accounts and dat
 
 The first "Save & Compile" creates the `userProjects` document (and records template usage for community templates). Later saves update it. The editor autosaves a draft every 30 seconds; the draft is cleared once the project exists.
 
+## Backends
+
+`lib/backend/provider.ts` picks the active backend (`getBackend`, `setBackend`, `useBackend`): the `NEXT_PUBLIC_BACKEND` default (`firebase` or `custom`), overridden by `localStorage` key `ebook.backend`. `lib/auth.ts`, `lib/auth-context.tsx` and `lib/firestore.ts` (the file name is historical) are facades that dispatch to `lib/backend/firebase` or `lib/backend/custom`, which share the interface in `lib/backend/types.ts`.
+
+| | Firebase | Built-in |
+| --- | --- | --- |
+| Where it runs | Browser to Firebase | Browser to `/api/backend/[...path]` (`app/api/backend/[...path]/route.ts`), handled by `lib/server/api.ts` |
+| Storage | Firestore | SQLite file (`CUSTOM_DB_PATH`, default `.data/ebook.db`) via `node:sqlite` (`lib/server/db.ts`) |
+| Auth | Firebase Auth (email, Google) | scrypt passwords, session cookie, CSRF (`lib/server/security.ts`). No Google sign-in |
+| Authorization | `firestore.rules` | Route handlers, mapped in [SECURITY.md](./SECURITY.md#built-in-backend) |
+| Abuse limits | Firebase quotas | In-memory rate limit (`lib/server/rate-limit.ts`) |
+
+`components/backend-switcher.tsx` is the navigation switch. Switching signs out, stores the choice and reloads. Data is not shared between backends. Limits are in [BACKEND_DECISION.md](./BACKEND_DECISION.md).
+
 ## Auth flow
 
-1. `AuthProvider` (`lib/auth-context.tsx`) subscribes to Firebase Auth and loads `users/{uid}`.
+1. `AuthProvider` (`lib/auth-context.tsx`) subscribes to the active backend (Firebase Auth, or `GET /api/backend/auth/me` for the built-in one) and loads the user profile. The steps below describe the Firebase flow; the built-in backend enforces the same values on the server.
 2. Sign-up creates `users/{uid}` with `accountType: 'free'`, `tier: 'standard'`, `totalEarnings: 0` (the only values the rules allow on create).
 3. The dashboard sends users whose `onboardingCompleted` is `false` to `/onboarding`, and sign-in and sign-up forward the original target in `?redirect=`.
 4. After onboarding the user lands on the redirect target or `/dashboard`.
@@ -96,4 +110,4 @@ Non-creators send a suggestion (title, description, free-text changes, optional 
 
 ## Tests
 
-`pnpm test` runs vitest tests in `tests/` for the LaTeX reader, document import, suggestion patches, and compile validation.
+`pnpm test` runs vitest tests in `tests/` for the LaTeX reader, document import, suggestion patches, compile validation, templates and the built-in backend. `pnpm test:rules` runs `firestore.rules` on the emulator. `pnpm test:e2e` runs Playwright against a build with the built-in backend (see [SETUP.md](./SETUP.md#tests)).
