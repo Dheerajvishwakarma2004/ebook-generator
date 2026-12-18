@@ -1,5 +1,6 @@
 'use client'
 
+import BackendSwitcher from '@/components/backend-switcher'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -41,6 +42,7 @@ export default function Home() {
           </div>
 
           <nav className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <BackendSwitcher />
             <Link href="/library" className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground">
               Library
             </Link>
@@ -156,6 +158,7 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="border-t border-border py-8 text-center text-xs text-muted-foreground">
+        <BackendSwitcher className="mb-3 justify-center" />
         No-Code eBook Generator -- Powered by LaTeX
       </footer>
     </div>

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage, getUserProfile } from '@/lib/auth'
 import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
+import BackendSwitcher from '@/components/backend-switcher'
 import FirebaseConfigNotice from '@/components/firebase-config-notice'
 
 export default function LoginPage() {
@@ -88,6 +89,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-md">
+        <BackendSwitcher className="mb-4 justify-end" />
         {/* Back to home */}
         <Link
           href="/"
