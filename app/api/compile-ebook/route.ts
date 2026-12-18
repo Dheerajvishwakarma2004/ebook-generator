@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { templates } from "@/lib/templates";
 import { validateCompileRequest, type CompileInput } from "@/lib/compile-validate";
+import { contentToHtml } from "@/lib/latex";
 
 function esc(text: string): string {
   return text
@@ -9,19 +10,6 @@ function esc(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-}
-
-function nl2p(text: string): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split(/\n{2,}/)
-    .map((block) => {
-      const t = block.trim();
-      if (!t) return "";
-      return `<p>${esc(t).replace(/\n/g, "<br/>")}</p>`;
-    })
-    .filter(Boolean)
-    .join("\n");
 }
 
 /* ================================================================
@@ -206,7 +194,7 @@ function buildHtml(data: CompileInput): string {
         <h2 class="ch-title">${esc(ch.title)}</h2>
         <div class="ch-rule"></div>
       </div>
-      <div class="chapter-body">${nl2p(ch.content)}</div>
+      <div class="chapter-body">${contentToHtml(ch.content)}</div>
       <div class="page-footer">${esc(data.title)} &mdash; ${i + 1}</div>
     </div>`
     )
@@ -397,6 +385,12 @@ body{
   text-align:justify;
   hyphens:auto;
 }
+.chapter-body ul,.chapter-body ol{
+  margin:0 0 0.85rem;padding-left:1.4rem;
+}
+.chapter-body li{margin-bottom:0.25rem}
+.chapter-body ul{list-style:disc}
+.chapter-body ol{list-style:decimal}
 .page-footer{
   position:absolute;bottom:0.5in;left:0.75in;right:0.75in;
   text-align:center;
