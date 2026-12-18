@@ -9,6 +9,8 @@ The repository is public. This file says which documents to keep in it (PUBLIC) 
 | `README.md` | PUBLIC | Front page for visitors and contributors |
 | `CONTRIBUTING.md` | PUBLIC | Contribution rules |
 | `docs/SETUP.md` | PUBLIC | Setup for anyone running their own copy. Contains placeholders only |
+| `docs/FIREBASE_SETUP.md` | PUBLIC | Step by step Firebase setup for anyone running their own copy. Placeholders only, no keys |
+| `docs/BACKEND_DECISION.md` | PUBLIC | Explains why auth stays on Firebase and what to harden. Contains no secrets, and it tells contributors where the known weaknesses are, which the public rules file already shows. Move it to `docs/internal/` if you prefer not to publish the weaknesses list |
 | `docs/ARCHITECTURE.md` | PUBLIC | Explains routes and data model. Security does not depend on hiding it |
 | `docs/FEATURES.md` | PUBLIC | Honest feature status and dropped items |
 | `docs/API.md` | PUBLIC | Compile API contract |

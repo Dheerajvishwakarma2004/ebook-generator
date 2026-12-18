@@ -62,6 +62,8 @@ Any Node host that runs Next.js works (Vercel is the simplest). Set the `NEXT_PU
 ## Documentation
 
 - [docs/SETUP.md](docs/SETUP.md): Firebase setup, environment, rules and indexes
+- [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md): detailed Firebase walkthrough and troubleshooting
+- [docs/BACKEND_DECISION.md](docs/BACKEND_DECISION.md): why auth stays on Firebase, cost and migration estimates
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): routes, data model, compile pipeline, LaTeX subset, import
 - [docs/FEATURES.md](docs/FEATURES.md): feature status and dropped items
 - [docs/API.md](docs/API.md): compile API contract

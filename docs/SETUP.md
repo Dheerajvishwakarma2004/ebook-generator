@@ -2,6 +2,8 @@
 
 How to run the app locally and connect it to your own Firebase project.
 
+For a longer walkthrough with a verification checklist see [FIREBASE_SETUP.md](./FIREBASE_SETUP.md). For why auth stays on Firebase see [BACKEND_DECISION.md](./BACKEND_DECISION.md).
+
 ## Prerequisites
 
 - Node.js 20 or newer
