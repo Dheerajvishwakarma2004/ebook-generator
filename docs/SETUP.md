@@ -47,7 +47,7 @@ cp .env.local.example .env.local
 | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | yes | Firebase web config |
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | yes | Firebase web config |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | yes | Firebase web config |
-| `NEXT_PUBLIC_BACKEND` | no | `firebase` (default) or `custom`. Default backend for new visitors. A choice made in the navigation switch is stored in `localStorage` as `ebook.backend` and wins |
+| `NEXT_PUBLIC_BACKEND` | no | `firebase` (default) or `custom`. The single backend switch, inlined at build time. Rebuild or restart after changing it. `/api/backend/*` returns 404 unless it is `custom` |
 | `CUSTOM_DB_PATH` | no | SQLite file for the built-in backend, default `.data/ebook.db` (gitignored). Server only |
 | `CUSTOM_COOKIE_SECURE` | no | `true` or `false` overrides the Secure cookie flag. Default is on in production. Set `false` when serving the production build over plain http (for example local tests) |
 | `CUSTOM_ALLOWED_ORIGINS` | no | Extra comma separated origins allowed to send writes. Required behind a TLS-terminating proxy that rewrites the host or scheme, otherwise every write returns `bad-origin`. Set it together with `CUSTOM_TRUST_PROXY`, for example `https://books.example.com` |
@@ -86,7 +86,7 @@ pnpm build && pnpm start
 
 ## Switching backends
 
-Use the Firebase / Built-in control in the navigation (home, library, dashboard, login and signup). Switching signs you out, stores the choice in `localStorage` (`ebook.backend`) and reloads the page. Data is not migrated: each backend has its own accounts and content. Firebase is disabled in the switch when its variables are missing. Built-in is disabled if `/api/backend/health` does not answer.
+Set `NEXT_PUBLIC_BACKEND` to `firebase` or `custom` in `.env.local` (or the build environment) and rebuild or restart. There is no UI control and no `localStorage` override; a stale `ebook.backend` value in a browser is ignored. Data is not migrated: each backend has its own accounts and content.
 
 To run only the built-in backend, set `NEXT_PUBLIC_BACKEND=custom` and no Firebase variables. The SQLite file and tables are created on first request. Hosts with an ephemeral filesystem will lose the data, see [BACKEND_DECISION.md](./BACKEND_DECISION.md).
 

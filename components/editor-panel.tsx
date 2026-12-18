@@ -73,10 +73,11 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
 
         <div className="space-y-5">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <label htmlFor="editor-1" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Book Title
             </label>
             <input
+              id="editor-1"
               type="text"
               value={ebook.title}
               onChange={(e) => handleTitleChange(e.target.value)}
@@ -86,10 +87,11 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <label htmlFor="editor-2" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Author Name
             </label>
             <input
+              id="editor-2"
               type="text"
               value={ebook.author}
               onChange={(e) => handleAuthorChange(e.target.value)}
@@ -99,10 +101,11 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <label htmlFor="editor-3" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Subtitle <span className="text-xs font-normal text-muted">(optional)</span>
             </label>
             <input
+              id="editor-3"
               type="text"
               value={ebook.subtitle || ''}
               onChange={(e) => handleSubtitleChange(e.target.value)}

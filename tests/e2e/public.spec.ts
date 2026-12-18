@@ -6,8 +6,7 @@ test('home page loads with the built-in backend and no payout highlight', async 
   const res = await page.goto('/')
   expect(res?.ok()).toBeTruthy()
   await expect(page.locator('h1').first()).toBeVisible()
-  await expect(page.getByTestId('backend-switcher').first()).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Built-in' }).first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('backend-switcher')).toHaveCount(0)
   await shot(page, info, 'home')
   await w.assertClean()
 })
@@ -45,35 +44,18 @@ test('library: search, category filter, empty state and template preview', async
   await w.assertClean()
 })
 
-test('backend switcher: Firebase is disabled with a reason when unconfigured', async ({ page }, info) => {
+test('no backend switch is rendered and localStorage ebook.backend is ignored', async ({ page }, info) => {
   const w = watchErrors(page)
-  await page.goto('/login')
-  const firebase = page.getByRole('button', { name: 'Firebase' })
-  await expect(firebase).toBeDisabled()
-  await expect(firebase).toHaveAttribute('title', /not configured/i)
-  await expect(page.getByRole('button', { name: 'Built-in' })).toHaveAttribute('aria-pressed', 'true')
-  await shot(page, info, 'switcher')
-  await w.assertClean()
-})
-
-test('Firebase selected but unconfigured shows a clear message on auth pages', async ({ page }, info) => {
-  const w = watchErrors(page)
-  await page.addInitScript(() => {
-    // Seed once so the later switch back to the built-in backend survives its reload
-    if (!window.sessionStorage.getItem('seeded')) {
-      window.sessionStorage.setItem('seeded', '1')
-      window.localStorage.setItem('ebook.backend', 'firebase')
-    }
-  })
-  for (const route of ['/login', '/signup']) {
+  await page.addInitScript(() => window.localStorage.setItem('ebook.backend', 'firebase'))
+  for (const route of ['/', '/login', '/signup', '/library']) {
     await page.goto(route)
-    await expect(page.getByRole('alert').filter({ hasText: 'Firebase is not configured' })).toBeVisible()
+    await expect(page.getByTestId('backend-switcher')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Firebase', exact: true })).toHaveCount(0)
   }
-  await shot(page, info, 'firebase-unconfigured')
-  // The built-in option is still available to switch back
-  await page.getByRole('button', { name: 'Built-in' }).click()
-  await expect(page.getByText(/Switched to Built-in backend/)).toBeVisible()
+  await page.goto('/login')
+  // Still the built-in backend: no Firebase configuration notice, password reset unavailable
   await expect(page.getByRole('alert').filter({ hasText: 'Firebase is not configured' })).toHaveCount(0)
-  expect(await page.evaluate(() => localStorage.getItem('ebook.backend'))).toBe('custom')
+  await expect(page.getByText('Password reset is not available on this backend')).toBeVisible()
+  await shot(page, info, 'no-switcher')
   await w.assertClean()
 })

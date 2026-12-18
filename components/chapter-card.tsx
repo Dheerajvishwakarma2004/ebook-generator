@@ -28,19 +28,23 @@ export default function ChapterCard({
           value={chapter.title}
           onChange={(e) => onTitleChange(e.target.value)}
           placeholder="Chapter title"
-          className="flex-1 bg-transparent text-base font-semibold text-foreground placeholder-muted-foreground focus:outline-none"
+          aria-label="Chapter title"
+          className="flex-1 rounded bg-transparent text-base font-semibold text-foreground placeholder-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         />
         {canRemove && (
           <button
+            type="button"
             onClick={onRemove}
-            className="ml-3 opacity-0 transition-opacity group-hover:opacity-100"
+            className="ml-3 rounded p-1.5 opacity-100 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
             title="Remove chapter"
+            aria-label="Remove chapter"
           >
             <svg
               className="h-5 w-5 text-muted-foreground hover:text-destructive"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
+              aria-hidden="true"
             >
               <path
                 strokeLinecap="round"
@@ -57,7 +61,8 @@ export default function ChapterCard({
         value={chapter.content}
         onChange={(e) => onContentChange(e.target.value)}
         placeholder="Write your chapter content here..."
-        className="h-56 w-full resize-none bg-transparent text-sm leading-relaxed text-foreground placeholder-muted-foreground focus:outline-none"
+        aria-label="Chapter content"
+        className="h-56 w-full resize-none rounded bg-transparent text-sm leading-relaxed text-foreground placeholder-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
       />
     </div>
   )

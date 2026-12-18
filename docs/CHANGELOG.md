@@ -2,6 +2,9 @@
 
 ## Unreleased: switchable backend fixes
 
+- The backend is now selected only by `NEXT_PUBLIC_BACKEND` (build time). The navigation switch and the `ebook.backend` localStorage override were removed, and `/api/backend/*` returns a generic 404 unless the backend is `custom`. `.env.local.example` was regrouped.
+
+- UI/UX audit fixes: labelled form fields (login, signup, onboarding, builder, editor), `aria-label`/`aria-current` on the template builder step buttons, `aria-pressed` on source and style choices, inline validation messages on login and signup, always visible chapter remove button on touch, global visible focus ring, readable warning and success colors, lock overlay on home cards no longer covers the cover text, "Logout" renamed "Sign out", creator copy in onboarding no longer implies earnings. New e2e spec `tests/e2e/ux.spec.ts`. See `.agents/tasks/task-merge-audit-ui-polish/ux-audit.md`.
 - Lines starting with `- `, `* ` or `1. ` now render as bullet or numbered lists in compiled books for every template (`contentToHtml` in `lib/latex.ts`).
 - The autosave indicator in the editor is visible on small screens.
 - Opening an older project or draft repairs duplicate or blank chapter ids and saves the fix.
@@ -9,7 +12,7 @@
 - Template accents are readable on the dark UI (Portfolio Lookbook gets `darkAccent`, others are lightened to 4.5:1). Print accents are unchanged.
 - Revenue share is now a fixed 30 percent creator perk with a short note on the publish page. Earnings estimates were removed from the dashboard and template pages. Payouts are a future implementation.
 - Added Firestore rules emulator tests (`pnpm test:rules`, needs Java).
-- Added a built-in backend (SQLite, scrypt, session cookies, CSRF, in-memory rate limit, server-side usage counting) under `/api/backend`, and a backend switch (Firebase or Built-in) in the navigation. Google sign-in is hidden on the built-in backend. Password reset on it is request only. There is no data migration between backends.
+- Added a built-in backend (SQLite, scrypt, session cookies, CSRF, in-memory rate limit, server-side usage counting) under `/api/backend`, and a backend choice (Firebase or Built-in) made with `NEXT_PUBLIC_BACKEND`. Google sign-in is hidden on the built-in backend. Password reset on it is request only. There is no data migration between backends.
 - Added 18 Playwright browser tests (`pnpm test:e2e`). They found and fixed two bugs: logout from the dashboard landed on `/login`, and a missing-Firebase error was logged on every page of the built-in backend.
 - Rewrote `docs/BACKEND_DECISION.md`, and updated SETUP, ARCHITECTURE, SECURITY (rule to route mapping), API and FEATURES.
 

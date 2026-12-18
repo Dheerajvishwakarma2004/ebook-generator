@@ -5,7 +5,7 @@ import React from "react"
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { subscribeToAuthState, getUserProfile } from '@/lib/auth'
 import type { AuthUser } from '@/lib/backend/types'
-import { useBackend } from '@/lib/backend/provider'
+import { getBackend } from '@/lib/backend/provider'
 import type { User } from '@/lib/types'
 
 interface AuthContextType {
@@ -22,8 +22,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [userProfile, setUserProfile] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
-  // Re-subscribe when the active backend changes at runtime
-  const [backend] = useBackend()
+  const backend = getBackend()
 
   // Re-read the profile (e.g. after onboarding or when sign-up created it after the auth event)
   const refreshProfile = useCallback(async () => {

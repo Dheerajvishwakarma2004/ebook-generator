@@ -1,6 +1,5 @@
 'use client'
 
-import BackendSwitcher from '@/components/backend-switcher'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -80,7 +79,6 @@ export default function LibraryPage() {
             eBook Generator
           </Link>
           <nav className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <BackendSwitcher />
             {isAuthenticated ? (
               <Button variant="outline" className="bg-transparent" onClick={() => router.push('/dashboard')}>
                 Dashboard

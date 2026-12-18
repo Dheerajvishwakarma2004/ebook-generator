@@ -202,7 +202,7 @@ export default function TemplateBuilderPage() {
         </div>
 
         {/* How the template is authored */}
-        <div className="mb-8" role="tablist" aria-label="Template source">
+        <div className="mb-8" role="group" aria-label="Template source">
           <div className="flex flex-wrap gap-2">
             {([
               ['builder', 'Visual builder'],
@@ -211,8 +211,8 @@ export default function TemplateBuilderPage() {
             ] as const).map(([value, label]) => (
               <button
                 key={value}
-                role="tab"
-                aria-selected={source === value}
+                type="button"
+                aria-pressed={source === value}
                 onClick={() => {
                   setSource(value)
                   setError('')
@@ -228,23 +228,28 @@ export default function TemplateBuilderPage() {
         </div>
 
         {/* Step Indicator */}
-        <div className="mb-8 flex gap-4">
-          {(['info', 'design', 'content'] as const).map((s, i) => (
-            <div key={s} className="flex items-center gap-3">
-              <button
-                onClick={() => setStep(s)}
-                className={`h-10 w-10 rounded-full flex items-center justify-center font-semibold transition-all ${
-                  step === s
-                    ? 'bg-accent text-accent-foreground'
-                    : 'bg-foreground/10 text-foreground'
-                }`}
-              >
-                {i + 1}
-              </button>
-              <span className="text-sm font-medium text-foreground capitalize">{s}</span>
-            </div>
-          ))}
-        </div>
+        {source !== 'latex' && (
+          <nav aria-label="Template builder steps" className="mb-8 flex flex-wrap gap-4">
+            {(['info', 'design', 'content'] as const).map((s, i) => (
+              <div key={s} className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStep(s)}
+                  aria-label={`Step ${i + 1}: ${s}`}
+                  aria-current={step === s ? 'step' : undefined}
+                  className={`h-10 w-10 rounded-full flex items-center justify-center font-semibold transition-all ${
+                    step === s
+                      ? 'bg-accent text-accent-foreground'
+                      : 'bg-foreground/10 text-foreground'
+                  }`}
+                >
+                  {i + 1}
+                </button>
+                <span className="text-sm font-medium text-foreground capitalize">{s}</span>
+              </div>
+            ))}
+          </nav>
+        )}
 
         {error && (
           <div className="mb-6 rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
@@ -256,10 +261,11 @@ export default function TemplateBuilderPage() {
         {step === 'info' && (
           <div className="space-y-6 rounded-xl border border-border bg-card p-6">
             <div>
-              <label className="block text-sm font-semibold text-foreground mb-2">
+              <label htmlFor="tb-name" className="block text-sm font-semibold text-foreground mb-2">
                 Template Name *
               </label>
               <input
+                id="tb-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -269,10 +275,11 @@ export default function TemplateBuilderPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-foreground mb-2">
+              <label htmlFor="tb-description" className="block text-sm font-semibold text-foreground mb-2">
                 Description *
               </label>
               <textarea
+                id="tb-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}
@@ -282,10 +289,11 @@ export default function TemplateBuilderPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-foreground mb-2">
+              <label htmlFor="tb-category" className="block text-sm font-semibold text-foreground mb-2">
                 Category
               </label>
               <select
+                id="tb-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground focus:border-accent focus:ring-2 focus:ring-accent/20"
@@ -296,26 +304,37 @@ export default function TemplateBuilderPage() {
               </select>
             </div>
 
-            <Button
-              onClick={() => setStep('design')}
-              className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
-            >
-              Continue to Design
-            </Button>
+            {source === 'latex' ? (
+              <Button
+                onClick={() => setStep('content')}
+                className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
+              >
+                Continue to LaTeX
+              </Button>
+            ) : (
+              <Button
+                onClick={() => setStep('design')}
+                className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
+              >
+                Continue to Design
+              </Button>
+            )}
           </div>
         )}
 
         {/* Design Step */}
-        {step === 'design' && (
+        {source !== 'latex' && step === 'design' && (
           <div className="space-y-6 rounded-xl border border-border bg-card p-6">
             <div>
-              <label className="block text-sm font-semibold text-foreground mb-3">
+              <p id="tb-cover-label" className="block text-sm font-semibold text-foreground mb-3">
                 Cover Style
-              </label>
-              <div className="grid gap-3 sm:grid-cols-2">
+              </p>
+              <div role="group" aria-labelledby="tb-cover-label" className="grid gap-3 sm:grid-cols-2">
                 {COVER_STYLES.map((style) => (
                   <button
                     key={style}
+                    type="button"
+                    aria-pressed={coverStyle === style}
                     onClick={() => setCoverStyle(style)}
                     className={`rounded-lg border-2 p-3 text-left transition-all capitalize ${
                       coverStyle === style
@@ -330,10 +349,11 @@ export default function TemplateBuilderPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-foreground mb-3">
+              <label htmlFor="tb-heading-font" className="block text-sm font-semibold text-foreground mb-3">
                 Heading Font
               </label>
               <select
+                id="tb-heading-font"
                 value={headingFont}
                 onChange={(e) => setHeadingFont(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground"
@@ -347,10 +367,11 @@ export default function TemplateBuilderPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-foreground mb-3">
+              <label htmlFor="tb-body-font" className="block text-sm font-semibold text-foreground mb-3">
                 Body Font
               </label>
               <select
+                id="tb-body-font"
                 value={bodyFont}
                 onChange={(e) => setBodyFont(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground"
@@ -364,10 +385,10 @@ export default function TemplateBuilderPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-foreground mb-3">
+              <p id="tb-accent-label" className="block text-sm font-semibold text-foreground mb-3">
                 Accent Color
-              </label>
-              <div className="grid gap-3 grid-cols-8">
+              </p>
+              <div role="group" aria-labelledby="tb-accent-label" className="grid gap-3 grid-cols-8">
                 {COLORS.map((color) => (
                   <button
                     key={color}
@@ -423,7 +444,7 @@ export default function TemplateBuilderPage() {
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
                 />
                 {latexResult && latexResult.warnings.length > 0 && (
-                  <ul className="rounded-lg bg-yellow-500/10 p-3 text-xs text-yellow-800">
+                  <ul className="rounded-lg bg-yellow-500/10 p-3 text-xs text-yellow-300">
                     {latexResult.warnings.map((w) => (
                       <li key={w}>{w}</li>
                     ))}
@@ -508,8 +529,9 @@ export default function TemplateBuilderPage() {
                 {(source === 'builder' || (source === 'ai' && isPremium)) && (
                   <>
                     <div>
-                      <label className="block text-sm font-semibold text-foreground mb-2">Sample Title</label>
+                      <label htmlFor="tb-title" className="block text-sm font-semibold text-foreground mb-2">Sample Title</label>
                       <input
+                        id="tb-title"
                         type="text"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
@@ -518,8 +540,9 @@ export default function TemplateBuilderPage() {
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-foreground mb-2">Sample Author</label>
+                      <label htmlFor="tb-author" className="block text-sm font-semibold text-foreground mb-2">Sample Author</label>
                       <input
+                        id="tb-author"
                         type="text"
                         value={author}
                         onChange={(e) => setAuthor(e.target.value)}
@@ -528,8 +551,9 @@ export default function TemplateBuilderPage() {
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-foreground mb-2">Sample Subtitle</label>
+                      <label htmlFor="tb-subtitle" className="block text-sm font-semibold text-foreground mb-2">Sample Subtitle</label>
                       <input
+                        id="tb-subtitle"
                         type="text"
                         value={subtitle}
                         onChange={(e) => setSubtitle(e.target.value)}

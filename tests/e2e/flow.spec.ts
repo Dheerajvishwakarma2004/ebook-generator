@@ -96,12 +96,11 @@ test('onboarding, builder, publish, project from template, editor, autosave, rel
   await w.assertClean()
 })
 
-test('backend switcher: Firebase stays disabled when signed in and the session survives a reload', async ({ page }, info) => {
+test('session survives a reload and no backend switch is shown', async ({ page }, info) => {
   const w = watchErrors(page)
   const user = uniqueUser(info, 'switch')
   await signUpAndOnboard(page, user)
-  // Firebase is unconfigured in e2e so switching to it is disabled
-  await expect(page.getByRole('button', { name: 'Firebase' })).toBeDisabled()
+  await expect(page.getByTestId('backend-switcher')).toHaveCount(0)
   await page.reload()
   await expect(page.getByText(`Welcome, ${user.name}`)).toBeVisible()
   await w.assertClean()

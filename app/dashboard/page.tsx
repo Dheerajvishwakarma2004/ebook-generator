@@ -1,6 +1,5 @@
 'use client'
 
-import BackendSwitcher from '@/components/backend-switcher'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -114,7 +113,6 @@ export default function DashboardPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-              <BackendSwitcher />
               <div className="text-right">
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">
                   {userProfile?.accountType === 'premium' ? '⭐ Premium' : 'Free'}
@@ -128,7 +126,7 @@ export default function DashboardPage() {
                 variant="outline"
                 className="text-xs font-semibold bg-transparent"
               >
-                Logout
+                Sign out
               </Button>
             </div>
           </div>

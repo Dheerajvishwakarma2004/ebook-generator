@@ -42,7 +42,7 @@ In the editor, the layout editor moves the cover title, subtitle and author and 
 
 ## Backend switch
 
-A Firebase / Built-in switch in the navigation changes the active backend. The built-in backend has accounts, projects, templates, usage counting and suggestions, but no Google sign-in, no email delivery (password reset cannot be completed) and no migration of data between backends. See [BACKEND_DECISION.md](./BACKEND_DECISION.md).
+The active backend (Firebase or Built-in) is chosen with `NEXT_PUBLIC_BACKEND`, in code and env only. There is no UI switch. The built-in backend has accounts, projects, templates, usage counting and suggestions, but no Google sign-in, no email delivery (password reset cannot be completed) and no migration of data between backends. See [BACKEND_DECISION.md](./BACKEND_DECISION.md).
 
 ## Dropped or limited, with reasons
 

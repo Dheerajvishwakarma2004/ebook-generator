@@ -6,8 +6,7 @@ import Link from 'next/link'
 import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage, getUserProfile, supportsGoogleSignIn, supportsPasswordReset } from '@/lib/auth'
 import { resolveRedirect, redirectQuery } from '@/lib/redirect'
 import { Button } from '@/components/ui/button'
-import BackendSwitcher from '@/components/backend-switcher'
-import { useBackend } from '@/lib/backend/provider'
+import { getBackend } from '@/lib/backend/provider'
 import FirebaseConfigNotice from '@/components/firebase-config-notice'
 
 export default function LoginPage() {
@@ -40,6 +39,9 @@ export default function LoginPage() {
     e.preventDefault()
     setError('')
     setSuccess('')
+    if (!email.trim()) return setError('Please enter your email.')
+    if (!email.includes('@')) return setError('Please enter a valid email address.')
+    if (!password) return setError('Please enter your password.')
     setLoading(true)
 
     try {
@@ -86,14 +88,13 @@ export default function LoginPage() {
   }
 
   const isLoading = loading || googleLoading
-  const [backend] = useBackend()
+  const backend = getBackend()
   const showGoogle = supportsGoogleSignIn(backend)
   const canReset = supportsPasswordReset(backend)
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-md">
-        <BackendSwitcher className="mb-4 justify-end" />
         {/* Back to home */}
         <Link
           href="/"
@@ -121,7 +122,7 @@ export default function LoginPage() {
           <FirebaseConfigNotice />
           {/* Status messages */}
           {error && (
-            <div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+            <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
               <svg className="mt-0.5 h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
               </svg>
@@ -129,7 +130,7 @@ export default function LoginPage() {
             </div>
           )}
           {success && (
-            <div className="mb-4 flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-600 dark:text-green-400">
+            <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-400">
               <svg className="mt-0.5 h-4 w-4 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
               </svg>
@@ -175,10 +176,11 @@ export default function LoginPage() {
                 Enter your email and we will send you a link to reset your password.
               </p>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="login-1" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Email
                 </label>
                 <input
+                  id="login-1"
                   type="email"
                   value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
@@ -206,12 +208,13 @@ export default function LoginPage() {
               </div>
             </form>
           ) : (
-            <form onSubmit={handleSignIn} className="space-y-4">
+            <form onSubmit={handleSignIn} noValidate className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="login-2" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Email
                 </label>
                 <input
+                  id="login-2"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -224,7 +227,7 @@ export default function LoginPage() {
 
               <div>
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <label htmlFor="login-password" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Password
                   </label>
                   {canReset ? (
@@ -243,6 +246,7 @@ export default function LoginPage() {
                   )}
                 </div>
                 <input
+                  id="login-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

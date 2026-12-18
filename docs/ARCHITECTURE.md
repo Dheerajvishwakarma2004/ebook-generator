@@ -29,7 +29,7 @@ The first "Save & Compile" creates the `userProjects` document (and records temp
 
 ## Backends
 
-`lib/backend/provider.ts` picks the active backend (`getBackend`, `setBackend`, `useBackend`): the `NEXT_PUBLIC_BACKEND` default (`firebase` or `custom`), overridden by `localStorage` key `ebook.backend`. `lib/auth.ts`, `lib/auth-context.tsx` and `lib/firestore.ts` (the file name is historical) are facades that dispatch to `lib/backend/firebase` or `lib/backend/custom`, which share the interface in `lib/backend/types.ts`.
+`lib/backend/provider.ts` picks the active backend (`getBackend`): it reads only `NEXT_PUBLIC_BACKEND` (`firebase` or `custom`, default `firebase`, invalid values fall back to `firebase`). The value is inlined at build time. `lib/auth.ts`, `lib/auth-context.tsx` and `lib/firestore.ts` (the file name is historical) are facades that dispatch to `lib/backend/firebase` or `lib/backend/custom`, which share the interface in `lib/backend/types.ts`.
 
 | | Firebase | Built-in |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The first "Save & Compile" creates the `userProjects` document (and records temp
 | Authorization | `firestore.rules` | Route handlers, mapped in [SECURITY.md](./SECURITY.md#built-in-backend) |
 | Abuse limits | Firebase quotas | In-memory rate limit (`lib/server/rate-limit.ts`) |
 
-`components/backend-switcher.tsx` is the navigation switch. Switching signs out, stores the choice and reloads. Data is not shared between backends. Limits are in [BACKEND_DECISION.md](./BACKEND_DECISION.md).
+There is no UI switch and no `localStorage` override. `/api/backend/*` answers a generic 404 for every method unless `NEXT_PUBLIC_BACKEND=custom`, so server and client always agree. Data is not shared between backends. Limits are in [BACKEND_DECISION.md](./BACKEND_DECISION.md).
 
 ## Auth flow
 
