@@ -54,3 +54,7 @@ In the editor, the layout editor moves the cover title, subtitle and author and 
 | Creator UI for template default element positions | Dropped | The editor reads `Template.elementPositions` but no screen sets it |
 | `revenue/{id}` records | Reserved | Rules exist, nothing writes them |
 | Firestore rules emulator tests | Not done | Rules are reviewed by hand only |
+
+## Built-in templates
+
+Fourteen built-in templates ship in `lib/templates.ts`: Classic Novel, Modern Minimal, Academic Textbook, Technical Manual, Personal Memoir, Business Report, Poetry Collection, Children's Story, Cookbook, Self-Help Workbook, Fantasy and Sci-Fi Saga, Whitepaper, Study Guide and Portfolio Lookbook. Each has its own accent colour, font pairing and cover style, and the hover preview and compiled output use them. `tests/templates.test.ts` fails if a template has an invalid style, duplicate ids or empty content.

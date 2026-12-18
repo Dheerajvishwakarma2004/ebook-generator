@@ -19,6 +19,13 @@
 - Approving a suggestion patches the template and updates the suggestion in one batch. `reviewedSuggestionIds` was removed.
 - Fixed the revenue constants description in `docs/ARCHITECTURE.md`.
 
+### Templates
+- 14 built-in templates (was 6 with near-identical looks): added Poetry Collection, Children's Story, Cookbook, Self-Help Workbook, Fantasy and Sci-Fi Saga, Whitepaper, Study Guide and Portfolio Lookbook. All appear on `/` and `/library` with category filters.
+- Refined the original six: distinct font pairings (Libre Baskerville, Inter, Merriweather, Playfair Display, Source Code Pro), original sample text, no `X%` placeholders.
+- Added Lora, Nunito and Cormorant Garamond to the compile output and preview font links.
+- Style values from legacy or malformed templates fall back per field to safe defaults (`sanitizeStyle`) instead of failing the compile call. Chapter ids are made unique when a project is started from a template. Long titles wrap instead of overflowing.
+- `tests/templates.test.ts` checks every built-in style against the compile validator, compiles every template (including special characters, emoji and CJK text), and covers empty chapters, missing subtitle, duplicate ids and unknown template ids. Added `vitest.config.mjs` with the `@` alias.
+
 ### Features
 - Template library (`/library`, `/library/[id]`) with a "Use this template" flow that creates a project and records usage in one batch.
 - Template builder with three sources: visual, LaTeX subset, and premium document import (`.txt`, `.md`).

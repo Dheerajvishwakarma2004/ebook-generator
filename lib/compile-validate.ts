@@ -53,6 +53,32 @@ export function isValidFont(v: unknown): v is string {
   return typeof v === 'string' && FONT_RE.test(v)
 }
 
+export const DEFAULT_STYLE: CustomStyle = {
+  fonts: { heading: 'Georgia, serif', body: 'Georgia, serif' },
+  accentColor: '#2563EB',
+  coverStyle: 'classic',
+}
+
+/**
+ * Coerces a possibly legacy or malformed style (older community templates, partial data)
+ * into one that passes the compile API, using safe defaults per field.
+ */
+export function sanitizeStyle(t: unknown): CustomStyle {
+  const o = isObject(t) ? t : {}
+  const f = isObject(o.fonts) ? o.fonts : {}
+  return {
+    fonts: {
+      heading: isValidFont(f.heading) ? f.heading : DEFAULT_STYLE.fonts.heading,
+      body: isValidFont(f.body) ? f.body : DEFAULT_STYLE.fonts.body,
+    },
+    accentColor: isValidColor(o.accentColor) ? o.accentColor : DEFAULT_STYLE.accentColor,
+    coverStyle:
+      typeof o.coverStyle === 'string' && (COVER_STYLES as readonly string[]).includes(o.coverStyle)
+        ? (o.coverStyle as CoverStyle)
+        : DEFAULT_STYLE.coverStyle,
+  }
+}
+
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }

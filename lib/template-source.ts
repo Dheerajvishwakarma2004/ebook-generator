@@ -3,7 +3,7 @@
 import { templates as builtinTemplates, type EBookTemplate } from './templates'
 import { getTemplate, createUserProject } from './firestore'
 import type { Template } from './types'
-import type { CustomStyle } from './compile-validate'
+import { sanitizeStyle, type CustomStyle } from './compile-validate'
 import type { Positions } from './positions'
 
 export interface ResolvedTemplate {
@@ -20,7 +20,21 @@ export interface ResolvedTemplate {
 }
 
 export function styleOf(t: Pick<EBookTemplate, 'fonts' | 'accentColor' | 'coverStyle'>): CustomStyle {
-  return { fonts: { heading: t.fonts.heading, body: t.fonts.body }, accentColor: t.accentColor, coverStyle: t.coverStyle }
+  // Legacy or hand-edited templates may hold values the compile API rejects; fall back per field
+  return sanitizeStyle(t)
+}
+
+/** Gives every chapter a non-empty, unique id (templates may contain duplicates or blanks). */
+export function normalizeChapters<T extends { id?: string; title?: string; content?: string }>(
+  chapters: T[] | undefined
+): Array<{ id: string; title: string; content: string }> {
+  const seen = new Set<string>()
+  return (chapters ?? []).map((c, i) => {
+    let id = typeof c.id === 'string' && c.id.trim() ? c.id.trim().slice(0, 64) : String(i + 1)
+    while (seen.has(id)) id = `${id}-${i + 1}`
+    seen.add(id)
+    return { id, title: c.title ?? '', content: c.content ?? '' }
+  })
 }
 
 export async function resolveTemplate(id: string): Promise<ResolvedTemplate | null> {
@@ -45,12 +59,14 @@ export async function resolveTemplate(id: string): Promise<ResolvedTemplate | nu
 export async function startProjectFromTemplate(userId: string, resolved: ResolvedTemplate): Promise<string> {
   if (!resolved.template) throw new Error('Template is no longer available')
   const d = resolved.template.defaultContent
+  const chapters = normalizeChapters(d.chapters)
+  if (chapters.length === 0) chapters.push({ id: '1', title: 'Chapter One', content: '' })
   return createUserProject(userId, resolved.id, {
     templateSource: resolved.source,
     title: d.title,
     author: d.author,
     subtitle: d.subtitle || '',
-    chapters: d.chapters.map((c) => ({ id: c.id, title: c.title, content: c.content })),
+    chapters,
     customizations: resolved.style ? { style: resolved.style } : {},
     elementPositions: {},
     status: 'draft',
