@@ -136,7 +136,7 @@ export default function LibraryPage() {
           {!authLoading && !isAuthenticated && (
             <Notice
               action={
-                <Link href="/login?redirect=%2Flibrary" className="link-primary shrink-0 text-sm">
+                <Link href="/login?redirect=%2Flibrary" className="link-primary inline-flex min-h-11 shrink-0 items-center text-sm sm:min-h-0">
                   Sign in
                 </Link>
               }

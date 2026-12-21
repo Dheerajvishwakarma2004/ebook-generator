@@ -211,7 +211,7 @@ export default function LibraryDetailPage() {
             )}
           </div>
 
-          <section aria-label="Preview" className="surface-card p-4 sm:p-6 lg:col-start-1 lg:row-span-2 lg:row-start-2">
+          <section aria-label="Preview" className="surface-card self-start p-4 sm:p-6 lg:col-start-1 lg:row-start-2">
             <TemplatePreview template={tpl} />
           </section>
 

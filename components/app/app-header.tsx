@@ -81,13 +81,16 @@ export default function AppHeader({ variant = 'default' }: AppHeaderProps) {
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      aria-label="Account menu"
                       className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card pl-1 pr-3 text-sm font-medium shadow-xs transition-colors hover:bg-accent"
                     >
-                      <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
-                        {initials(name)}
-                      </span>
+                      {/* Initials drawn with CSS content so the accessible name is the visible name */}
+                      <span
+                        aria-hidden="true"
+                        data-initials={initials(name)}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary before:content-[attr(data-initials)]"
+                      />
                       <span className="max-w-[10rem] truncate">{name}</span>
+                      <span className="sr-only">, account menu</span>
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-60">

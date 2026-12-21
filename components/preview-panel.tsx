@@ -10,9 +10,24 @@ interface PreviewPanelProps {
   stale?: boolean
 }
 
+const PAGE_WIDTH = 624
+
 export default function PreviewPanel({ previewHtml, isCompiling, stale = false }: PreviewPanelProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [iframeHeight, setIframeHeight] = useState(900)
+  // The book is laid out at 6.5 in (624 px); on narrower panes it is scaled down to fit
+  const [scale, setScale] = useState(1)
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const update = () => setScale(Math.min(1, (el.clientWidth - 16) / PAGE_WIDTH))
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [previewHtml])
 
   const adjustHeight = useCallback(() => {
     const iframe = iframeRef.current
@@ -61,7 +76,8 @@ export default function PreviewPanel({ previewHtml, isCompiling, stale = false }
         )}
 
         {previewHtml ? (
-          <div className="h-full overflow-y-auto overflow-x-hidden py-4 sm:py-6">
+          <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden py-4 sm:py-6">
+            <div className="mx-auto" style={{ width: PAGE_WIDTH * scale, height: iframeHeight * scale }}>
             <iframe
               ref={iframeRef}
               id="ebook-preview-frame"
@@ -69,10 +85,11 @@ export default function PreviewPanel({ previewHtml, isCompiling, stale = false }
               // No scripts run inside the book. Same origin lets the editor size the frame
               // and call print(); allow-modals lets the print dialog open.
               sandbox="allow-same-origin allow-modals"
-              style={{ height: iframeHeight }}
-              className="mx-auto block w-[6.5in] max-w-full border-none"
+              style={{ height: iframeHeight, width: PAGE_WIDTH, transform: `scale(${scale})`, transformOrigin: 'top left' }}
+              className="block border-none"
               title="eBook Preview"
             />
+            </div>
           </div>
         ) : (
           <div className="flex h-full flex-col items-center justify-center px-6 text-center">

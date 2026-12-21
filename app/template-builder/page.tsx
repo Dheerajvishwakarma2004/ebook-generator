@@ -16,7 +16,6 @@ import PageHeader from '@/components/app/page-header'
 import Notice from '@/components/app/notice'
 import { PageSkeleton } from '@/components/app/skeletons'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { uiFontFamily } from '@/lib/cover-fonts'
 import { cn } from '@/lib/utils'
 import { Check, ChevronLeft, Code2, FileUp, Lock, Palette, Plus, Upload } from 'lucide-react'
@@ -211,7 +210,7 @@ export default function TemplateBuilderPage() {
     }
   }
 
-  const STEP_LABELS = { info: 'Details', design: 'Design', content: 'Sample content' } as const
+  const STEP_LABELS = { info: 'Info', design: 'Design', content: 'Content' } as const
   const steps = ['info', 'design', 'content'] as const
   const stepIndex = steps.indexOf(step)
   const previewContent =
@@ -221,7 +220,7 @@ export default function TemplateBuilderPage() {
   const sources = [
     { value: 'builder', label: 'Visual builder', icon: Palette, body: 'Choose a cover, fonts and colour, then add sample chapters.' },
     { value: 'latex', label: 'LaTeX code', icon: Code2, body: 'Paste a LaTeX outline: chapters, sections, emphasis and lists.' },
-    { value: 'ai', label: 'Import a document', icon: FileUp, body: 'Turn a .txt or .md file into a template with a suggested style.', premium: true },
+    { value: 'ai', label: 'Import a document (premium)', icon: FileUp, body: 'Turn a .txt or .md file into a template with a suggested style.', premium: true },
   ] as const
 
   return (
@@ -261,7 +260,7 @@ export default function TemplateBuilderPage() {
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
                   {o.label}
-                  {'premium' in o && <Badge variant={isPremium ? 'info' : 'outline'}>{isPremium ? 'Premium' : '(premium)'}</Badge>}
+                  {'premium' in o && !isPremium && <Lock aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />}
                 </span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.body}</span>
               </span>
@@ -280,13 +279,16 @@ export default function TemplateBuilderPage() {
                       <button
                         type="button"
                         onClick={() => setStep(st)}
-                        aria-label={`Step ${i + 1}: ${st}`}
                         aria-current={step === st ? 'step' : undefined}
                         className="group flex min-h-11 items-center gap-2.5 rounded-md pr-2"
                       >
+                        <span className="sr-only">Step {i + 1}: </span>
+                        {/* The number is CSS content so the accessible name is "Step n: label" */}
                         <span
+                          aria-hidden="true"
+                          data-step={i < stepIndex ? '' : String(i + 1)}
                           className={cn(
-                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors',
+                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors before:content-[attr(data-step)]',
                             step === st
                               ? 'border-primary bg-primary text-primary-foreground'
                               : i < stepIndex
@@ -294,9 +296,9 @@ export default function TemplateBuilderPage() {
                                 : 'border-input bg-card text-muted-foreground group-hover:border-foreground/40'
                           )}
                         >
-                          {i < stepIndex ? <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} /> : i + 1}
+                          {i < stepIndex && <Check className="h-4 w-4" strokeWidth={3} />}
                         </span>
-                        <span className={cn('hidden text-sm font-medium sm:inline', step === st ? 'text-foreground' : 'text-muted-foreground')}>
+                        <span className={cn('sr-only text-sm font-medium sm:not-sr-only', step === st ? 'text-foreground' : 'text-muted-foreground')}>
                           {STEP_LABELS[st]}
                         </span>
                       </button>

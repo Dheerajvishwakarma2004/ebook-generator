@@ -76,7 +76,7 @@ function ClassicCover({ t, s, a, h }: Part) {
 function ModernCover({ t, s, a, h }: Part) {
   return (
     <div className="absolute inset-0 flex flex-col justify-end bg-white p-[11%] pb-[14%] text-left">
-      <span className="absolute left-[11%] top-[11%] font-semibold uppercase tracking-[0.2em] text-[#888]" style={{ fontSize: '3.4cqw' }}>{a}</span>
+      <span className="absolute left-[11%] top-[11%] font-semibold uppercase tracking-[0.2em] text-[#666]" style={{ fontSize: '3.4cqw' }}>{a}</span>
       <span className="mb-[7%] block h-[1.6%] w-[18%] rounded-full" style={{ background: 'var(--cover-accent)' }} />
       <p className="font-bold leading-[1.05] tracking-[-0.02em]" style={{ ...h, fontSize: titleSize(t, 13) }}>{t}</p>
       {s && <p className="mt-[5%] text-[#555]" style={{ fontSize: '4.6cqw' }}>{s}</p>}
@@ -127,7 +127,7 @@ function TechnicalCover({ t, s, a, h }: Part) {
       <p className="font-bold leading-[1.1]" style={{ ...h, fontSize: titleSize(t, 11) }}>{t}</p>
       {s && <p className="mt-[5%] text-[#555]" style={{ fontSize: '4.4cqw' }}>{s}</p>}
       <p className="mt-auto font-semibold text-[#333]" style={{ fontSize: '4cqw' }}>{a}</p>
-      <span className="font-mono text-[#999]" style={{ fontSize: '3.2cqw' }}>v1.0</span>
+      <span className="font-mono text-[#666]" style={{ fontSize: '3.2cqw' }}>v1.0</span>
     </div>
   )
 }
