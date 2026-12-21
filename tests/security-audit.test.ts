@@ -55,6 +55,7 @@ class Client {
       else this.cookies[pair.slice(0, i)] = pair.slice(i + 1)
     }
     const text = await res.text()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper reads arbitrary JSON
     let json: any = null
     try {
       json = JSON.parse(text)
