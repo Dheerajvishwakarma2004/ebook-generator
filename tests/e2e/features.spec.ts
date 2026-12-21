@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { readZip } from '../../lib/ebook/zip'
-import { watchErrors, uniqueUser, signUpAndOnboard, logOutFromDashboard, shot, type TestUser } from './helpers'
+import { watchErrors, uniqueUser, signUpAndOnboard, logOutFromDashboard, shot, answerConfirm, exportItem, openExportMenu, type TestUser } from './helpers'
 
 const DB_PATH = process.env.E2E_DB_PATH || '/tmp/e2e.db'
 
@@ -20,7 +20,8 @@ function makePremium(email: string) {
 
 async function openEditorFromHome(page: Page) {
   await page.goto('/')
-  await page.getByRole('button', { name: /Classic Novel/ }).first().click()
+  // Home template cards are links straight into the editor
+  await page.getByRole('link', { name: /Classic Novel/ }).first().click()
   await page.waitForURL(/\/editor\?template=/)
   await expect(page.getByPlaceholder('Enter book title')).toBeVisible()
 }
@@ -72,7 +73,7 @@ test('F-EDIT-01..07 write, reorder, delete chapters, layout, autosave and reload
   await expect(page.getByTestId('autosave-indicator')).toContainText('Unsaved changes')
   const cards = page.getByTestId('chapter-card')
   const before = await cards.count()
-  await page.getByRole('button', { name: '+ Add Chapter' }).click()
+  await page.getByRole('button', { name: 'Add chapter' }).click()
   await expect(cards).toHaveCount(before + 1)
   const last = before + 1
   await page.getByLabel(`Chapter ${last} title`).fill('Moved Chapter')
@@ -81,12 +82,12 @@ test('F-EDIT-01..07 write, reorder, delete chapters, layout, autosave and reload
   for (let i = last; i > 1; i--) await page.getByRole('button', { name: `Move chapter ${i} up` }).click()
   await expect(page.getByLabel('Chapter 1 title')).toHaveValue('Moved Chapter')
   await expect(page.getByRole('button', { name: 'Move chapter 1 up' })).toBeDisabled()
-  // Deleting a chapter with text asks first; dismiss keeps it, accept removes it
-  page.once('dialog', (d) => d.dismiss())
+  // Deleting a chapter with text asks first; cancel keeps it, confirm removes it
   await page.getByRole('button', { name: 'Remove chapter 2' }).click()
+  await answerConfirm(page, 'Cancel')
   await expect(cards).toHaveCount(before + 1)
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Remove chapter 2' }).click()
+  await answerConfirm(page, 'Delete chapter')
   await expect(cards).toHaveCount(before)
 
   // Layout tab: move the title with the keyboard and hide the subtitle
@@ -138,7 +139,7 @@ test('F-EXP-01..04 export EPUB, HTML and a print-ready PDF', async ({ page, brow
   await page.getByLabel('Chapter 1 content').fill(`${long}\n\nTHE-END-MARKER`)
 
   // EPUB
-  const [epub] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download EPUB' }).click()])
+  const [epub] = await Promise.all([page.waitForEvent('download'), exportItem(page, 'Download EPUB')])
   expect(epub.suggestedFilename()).toBe('export-test-book.epub')
   const epubPath = info.outputPath('book.epub')
   await epub.saveAs(epubPath)
@@ -153,7 +154,7 @@ test('F-EXP-01..04 export EPUB, HTML and a print-ready PDF', async ({ page, brow
   await expect(page.getByText('Downloaded export-test-book.epub.')).toBeVisible()
 
   // HTML
-  const [html] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download HTML' }).click()])
+  const [html] = await Promise.all([page.waitForEvent('download'), exportItem(page, 'Download HTML')])
   expect(html.suggestedFilename()).toBe('export-test-book.html')
   const htmlPath = info.outputPath('book.html')
   await html.saveAs(htmlPath)
@@ -162,10 +163,14 @@ test('F-EXP-01..04 export EPUB, HTML and a print-ready PDF', async ({ page, brow
   expect(htmlText).toContain('THE-END-MARKER')
 
   // PDF: print is disabled until compiled, then the print CSS produces 6x9in pages
-  await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeDisabled()
+  await openExportMenu(page)
+  await expect(page.getByRole('menuitem', { name: 'Print or save as PDF' })).toBeDisabled()
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Save & Compile' }).click()
   await expect(page.frameLocator('#ebook-preview-frame').locator('body')).toContainText('THE-END-MARKER', { timeout: 20_000 })
-  await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeEnabled()
+  await openExportMenu(page)
+  await expect(page.getByRole('menuitem', { name: 'Print or save as PDF' })).toBeEnabled()
+  await page.keyboard.press('Escape')
   const printCtx = await browser.newContext()
   const printPage = await printCtx.newPage()
   await printPage.setContent(htmlText, { waitUntil: 'load' })
@@ -214,8 +219,8 @@ test('F-DASH-01..05 dashboard lists, opens, renames, duplicates and deletes proj
 
   // Delete (with confirmation)
   await page.goto('/dashboard')
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Delete Renamed Book (copy)' }).click()
+  await answerConfirm(page, 'Delete')
   await expect(page.getByTestId('project-card')).toHaveCount(1)
   await page.reload()
   await expect(page.getByTestId('project-card')).toHaveCount(1)
@@ -282,7 +287,7 @@ test('F-TPL-02 LaTeX template: create, publish and use', async ({ page }, info) 
   await page.getByRole('button', { name: 'Publish Template' }).click()
   await expect(page.getByText('Your template is live in the library.')).toBeVisible()
   await page.getByRole('link', { name: 'View in library' }).click()
-  await expect(page.getByText('latex', { exact: true })).toBeVisible()
+  await expect(page.getByText('LaTeX', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Use this template' }).click()
   await page.waitForURL(/\/editor\?project=/)
   await expect(page.getByPlaceholder('Enter book title')).toHaveValue('The Guide to Gardening')
@@ -380,6 +385,7 @@ test('F-SUG-03 creator rejects a suggestion and the template stays unchanged', a
   await other.goto(`/library/${id}`)
   await other.getByPlaceholder('Title').fill('Rename please')
   await other.getByPlaceholder('What should change and why?').fill('Different name')
+  await other.locator('summary', { hasText: 'Ready-to-apply changes' }).click()
   await other.getByPlaceholder('New name').fill('Should Not Apply')
   await other.getByRole('button', { name: 'Send suggestion' }).click()
   await expect(other.getByText('Suggestion sent.')).toBeVisible()
@@ -410,8 +416,8 @@ test('F-TPL-05 creator unpublishes and deletes a template', async ({ page }, inf
   await expect(page.getByRole('button', { name: 'Delete template' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Unpublish' }).click()
   await expect(page.getByText('Template unpublished.')).toBeVisible()
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Delete template' }).click()
+  await answerConfirm(page, 'Delete')
   await page.waitForURL(/\/dashboard/)
   await page.getByRole('tab', { name: /My Templates/ }).click()
   await expect(page.getByText(name)).toHaveCount(0)

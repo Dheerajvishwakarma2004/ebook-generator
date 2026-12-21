@@ -19,7 +19,8 @@ test('onboarding, builder, publish, project from template, editor, autosave, rel
 
   // Onboarding gate then dashboard
   await signUpAndOnboard(page, user)
-  await expect(page.getByText('No projects yet. Start creating!')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Start your first book' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Choose a template' })).toBeVisible()
   await shot(page, info, 'dashboard')
 
   // Template builder -> edit page -> publish
@@ -48,7 +49,7 @@ test('onboarding, builder, publish, project from template, editor, autosave, rel
   const title = `Book ${Date.now().toString(36)}`
   await page.getByPlaceholder('Enter book title').fill(title)
   await page.getByPlaceholder('Enter author name').fill('E2E Author')
-  await page.getByRole('button', { name: '+ Add Chapter' }).click()
+  await page.getByRole('button', { name: 'Add chapter' }).click()
   const titles = page.getByPlaceholder('Chapter title')
   const bodies = page.getByPlaceholder('Write your chapter content here...')
   const n = await titles.count()
@@ -75,7 +76,7 @@ test('onboarding, builder, publish, project from template, editor, autosave, rel
 
   // Dashboard lists project and template
   await page.goto('/dashboard')
-  await expect(page.getByText(title)).toBeVisible()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await page.getByRole('tab', { name: /My Templates/ }).click()
   await expect(page.getByText(tplName)).toBeVisible()
   await expect(page.getByText('Published').first()).toBeVisible()
@@ -129,6 +130,7 @@ test('suggestions flow between two users', async ({ browser }, info) => {
   await expect(other.getByRole('link', { name: 'Manage your template' })).toHaveCount(0)
   await other.getByPlaceholder('Title').fill('Better name')
   await other.getByPlaceholder('What should change and why?').fill('The name could be clearer')
+  await other.locator('summary', { hasText: 'Ready-to-apply changes' }).click()
   await other.getByPlaceholder('New name').fill('Renamed By Suggestion')
   await other.getByRole('button', { name: 'Send suggestion' }).click()
   await expect(other.getByText('Suggestion sent.')).toBeVisible()

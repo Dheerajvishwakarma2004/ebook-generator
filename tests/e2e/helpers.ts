@@ -80,9 +80,42 @@ export async function signUpAndOnboard(page: Page, user: TestUser) {
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
 }
 
-export async function logOutFromDashboard(page: Page) {
-  await page.getByRole('button', { name: 'Sign out' }).click()
+/** Sign out from the site header: the account menu on wide screens, the mobile menu below md. */
+export async function signOutFromHeader(page: Page) {
+  const account = page.getByRole('button', { name: 'Account menu' })
+  const mobileMenu = page.getByRole('button', { name: 'Open menu' })
+  // The header shows a placeholder until the session is known
+  await expect(account.or(mobileMenu)).toBeVisible()
+  if (await account.isVisible()) {
+    await account.click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  } else {
+    await mobileMenu.click()
+    await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Sign out' }).click()
+  }
   await page.waitForURL((u) => u.pathname === '/')
+}
+
+export const logOutFromDashboard = signOutFromHeader
+
+/** Answer the in-app confirmation dialog (components/app/confirm-dialog.tsx). */
+export async function answerConfirm(page: Page, button: string | RegExp) {
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: button }).click()
+  await expect(dialog).toBeHidden()
+}
+
+/** Open the editor's Export menu (the visible one: header on desktop, bottom bar on mobile). */
+export async function openExportMenu(page: Page) {
+  await page.getByRole('button', { name: /^Export/ }).filter({ visible: true }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+}
+
+/** Pick an Export menu item, e.g. "Download EPUB". */
+export async function exportItem(page: Page, name: string) {
+  await openExportMenu(page)
+  await page.getByRole('menuitem', { name }).click()
 }
 
 export async function logIn(page: Page, user: TestUser) {
