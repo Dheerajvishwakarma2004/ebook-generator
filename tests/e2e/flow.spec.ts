@@ -76,7 +76,7 @@ test('onboarding, builder, publish, project from template, editor, autosave, rel
   // Dashboard lists project and template
   await page.goto('/dashboard')
   await expect(page.getByText(title)).toBeVisible()
-  await page.getByRole('button', { name: /My Templates/ }).click()
+  await page.getByRole('tab', { name: /My Templates/ }).click()
   await expect(page.getByText(tplName)).toBeVisible()
   await expect(page.getByText('Published').first()).toBeVisible()
   await shot(page, info, 'dashboard-filled')

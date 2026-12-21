@@ -51,9 +51,7 @@ test('signup validation, wrong password, signup, logout and login', async ({ pag
   await page.goto('/dashboard')
   await page.waitForURL(/\/login/)
   // Negative auth paths (401/409) make the browser log failed resource loads; those are expected here
-  const real = w.errors.filter((e) => !/status of 4\d\d/.test(e))
-  w.errors.length = 0
-  w.errors.push(...real)
+  w.allow(/^(401|409) POST \/api\/backend\/auth\/(login|signup)$/)
   await w.assertClean()
 })
 

@@ -2,7 +2,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const SHOT_DIR = path.join(process.cwd(), '.agents/tasks/task-switchable-backend/screenshots')
+const SHOT_DIR = path.join(process.cwd(), '.agents/screenshots')
 
 /** Collect console errors and uncaught page errors; call assertClean() at the end of the test. */
 export function watchErrors(page: Page) {
@@ -15,11 +15,26 @@ export function watchErrors(page: Page) {
     errors.push(`console: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`)
   })
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+  // Every failed request (4xx/5xx) is recorded; tests that expect one remove it with allow()
+  const failures: string[] = []
+  page.on('response', (r) => {
+    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`)
+  })
   return {
     errors,
+    failures,
+    /** Drop expected failures matching the pattern (e.g. /401 POST \/api\/backend\/auth\/login/). */
+    allow(pattern: RegExp) {
+      for (let i = failures.length - 1; i >= 0; i--) if (pattern.test(failures[i])) failures.splice(i, 1)
+      for (let i = errors.length - 1; i >= 0; i--) if (/status of 4\d\d/.test(errors[i])) errors.splice(i, 1)
+    },
+    async assertNoFailedRequests() {
+      expect(failures, 'failed network requests').toEqual([])
+    },
     async assertClean() {
       await assertNoOverflow(page)
       expect(errors, 'console errors / page errors').toEqual([])
+      expect(failures, 'failed network requests').toEqual([])
     },
   }
 }

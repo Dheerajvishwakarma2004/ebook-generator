@@ -216,6 +216,8 @@ export default function TemplateBuilderPage() {
                 onClick={() => {
                   setSource(value)
                   setError('')
+                  // LaTeX has no design step; do not leave the page on a hidden step
+                  if (value === 'latex' && step === 'design') setStep('info')
                 }}
                 className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
                   source === value ? 'bg-foreground text-background' : 'bg-foreground/5 text-muted-foreground hover:bg-foreground/10'
@@ -252,7 +254,7 @@ export default function TemplateBuilderPage() {
         )}
 
         {error && (
-          <div className="mb-6 rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
+          <div className="mb-6 rounded-lg bg-destructive/10 p-4 text-sm text-destructive" role="alert">
             {error}
           </div>
         )}
@@ -597,7 +599,7 @@ export default function TemplateBuilderPage() {
 
             <div className="flex gap-3">
               <Button
-                onClick={() => setStep('design')}
+                onClick={() => setStep(source === 'latex' ? 'info' : 'design')}
                 variant="outline"
                 className="flex-1"
               >
