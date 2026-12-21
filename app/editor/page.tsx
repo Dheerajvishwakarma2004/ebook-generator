@@ -14,7 +14,8 @@ import {
   clearUserDraft,
 } from '@/lib/firestore'
 import { repairChapters, resolveProjectTemplate, resolveTemplate, type ResolvedTemplate } from '@/lib/template-source'
-import { cleanPositions, mergePositions, type Positions } from '@/lib/positions'
+import { cleanPositions, type Positions } from '@/lib/positions'
+import { bookPayload, compilePreview, downloadExport, type ExportFormat } from '@/lib/ebook/client'
 import EditorPanel from '@/components/editor-panel'
 import PreviewPanel from '@/components/preview-panel'
 import ActionBar from '@/components/action-bar'
@@ -49,7 +50,9 @@ function EditorContent() {
   const [status, setStatus] = useState<'idle' | 'saving' | 'compiling' | 'complete'>('idle')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [isSavingDraft, setIsSavingDraft] = useState(false)
+  const [saveState, setSaveState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const [exporting, setExporting] = useState<ExportFormat | null>(null)
   const [tab, setTab] = useState<'content' | 'layout'>('content')
   const [pane, setPane] = useState<'edit' | 'preview'>('edit')
   const [loadingBook, setLoadingBook] = useState(true)
@@ -180,11 +183,13 @@ function EditorContent() {
 
   const handleEbookChange = useCallback((next: EBook) => {
     dirty.current = true
+    setSaveState('dirty')
     setEbook(next)
   }, [])
 
   const handlePositionsChange = useCallback((next: Positions) => {
     dirty.current = true
+    setSaveState('dirty')
     setPositions(next)
   }, [])
 
@@ -200,12 +205,22 @@ function EditorContent() {
       chapters: book.chapters,
       elementPositions: cleanPositions(pos),
     }
+    // Clear the flag before writing: edits made while the request is in flight mark it again
+    const wasDirty = dirty.current
+    dirty.current = false
     if (pid) {
-      await updateUserProject(pid, fields)
-      dirty.current = false
+      try {
+        await updateUserProject(pid, fields)
+      } catch (err) {
+        dirty.current = dirty.current || wasDirty
+        throw err
+      }
       return pid
     }
-    if (creating.current) return null
+    if (creating.current) {
+      dirty.current = dirty.current || wasDirty
+      return null
+    }
     creating.current = true
     try {
       const templateId = tpl?.id ?? book.templateId ?? DEFAULT_TEMPLATE_ID
@@ -220,31 +235,59 @@ function EditorContent() {
       setProjectId(id)
       loadedKey.current = `${id}||`
       window.history.replaceState(null, '', `/editor?project=${id}`)
-      dirty.current = false
       return id
+    } catch (err) {
+      dirty.current = dirty.current || wasDirty
+      throw err
     } finally {
       creating.current = false
     }
   }, [user])
 
-  // Auto-save every 30 seconds while there are unsaved changes
+  // Auto-save: every 30 seconds while there are unsaved changes, and when the tab is
+  // hidden. The first save creates the project; later saves update it. If the account
+  // save fails the book is kept as a draft so nothing is lost.
+  const autoSaving = useRef(false)
+  const autoSave = useCallback(async () => {
+    if (!user || !dirty.current || !latest.current.ebook || autoSaving.current) return
+    autoSaving.current = true
+    setSaveState('saving')
+    try {
+      const id = await persist()
+      if (id) {
+        setSaveState(dirty.current ? 'dirty' : 'saved')
+        setSavedAt(Date.now())
+      } else {
+        setSaveState('dirty')
+      }
+    } catch (err) {
+      console.error('Auto-save error:', err)
+      await saveUserDraft(user.uid, latest.current.ebook)
+      setSaveState('error')
+    } finally {
+      autoSaving.current = false
+    }
+  }, [user, persist])
+
   useEffect(() => {
     if (!user) return
-    const interval = setInterval(async () => {
-      if (!dirty.current || !latest.current.ebook) return
-      setIsSavingDraft(true)
-      try {
-        if (latest.current.projectId) await persist()
-        else await saveUserDraft(user.uid, latest.current.ebook)
-        dirty.current = latest.current.projectId ? false : dirty.current
-      } catch (err) {
-        console.error('Auto-save error:', err)
-      } finally {
-        setIsSavingDraft(false)
-      }
-    }, 30000)
-    return () => clearInterval(interval)
-  }, [user, persist])
+    const interval = setInterval(() => void autoSave(), 30000)
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void autoSave()
+    }
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (!dirty.current) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('beforeunload', onUnload)
+    }
+  }, [user, autoSave])
 
   const handleSaveAndCompile = useCallback(async () => {
     const { ebook: book, positions: pos, resolved: tpl } = latest.current
@@ -256,32 +299,19 @@ function EditorContent() {
 
     try {
       try {
+        setSaveState('saving')
         await persist()
+        setSaveState(dirty.current ? 'dirty' : 'saved')
+        setSavedAt(Date.now())
       } catch (err) {
         console.error('Project save error:', err)
+        setSaveState('error')
         setError('Could not save to your account. Compiling anyway; try saving again later.')
       }
 
       setStatus('compiling')
-      const merged = mergePositions(tpl?.positions, pos)
-      const response = await fetch('/api/compile-ebook', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...book,
-          templateId: tpl?.id ?? book.templateId,
-          style: tpl?.style,
-          positions: Object.keys(merged).length ? merged : undefined,
-        }),
-      })
-
-      if (!response.ok) {
-        const body = await response.json().catch(() => null)
-        throw new Error(body?.error || 'Compilation failed')
-      }
-
-      const data = await response.json()
-      setPreviewHtml(data.html)
+      const html = await compilePreview(bookPayload(book, tpl, pos))
+      setPreviewHtml(html)
       setPane('preview')
       setStatus('complete')
       setTimeout(() => setStatus('idle'), 2500)
@@ -293,10 +323,32 @@ function EditorContent() {
     }
   }, [persist])
 
-  const handleDownloadPdf = useCallback(() => {
+  // PDF: the browser print dialog on the compiled preview ("Save as PDF"). The
+  // preview HTML carries @page size and print CSS for a 6 x 9 in book.
+  const handlePrint = useCallback(() => {
     const iframe = document.querySelector<HTMLIFrameElement>('#ebook-preview-frame')
-    if (!iframe?.contentWindow) return
+    if (!iframe?.contentWindow) {
+      setError('Compile the book first, then print or save it as PDF.')
+      return
+    }
+    setPane('preview')
+    iframe.contentWindow.focus()
     iframe.contentWindow.print()
+  }, [])
+
+  const handleExport = useCallback(async (format: ExportFormat) => {
+    const { ebook: book, positions: pos, resolved: tpl } = latest.current
+    if (!book) return
+    setError('')
+    setExporting(format)
+    try {
+      const name = await downloadExport(format, bookPayload(book, tpl, pos))
+      setNotice(`Downloaded ${name}.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed')
+    } finally {
+      setExporting(null)
+    }
   }, [])
 
   if (authLoading || loadingBook) {
@@ -346,22 +398,25 @@ function EditorContent() {
             <p className="truncate text-sm font-semibold text-foreground">{ebook.title || 'Untitled'}</p>
             <p className="truncate text-[10px] text-muted-foreground">
               {resolved ? `${resolved.name} template` : 'Custom style'}
-              {projectId ? ' | saved to your account' : ' | not saved yet'}
+              {projectId ? ' | in your account' : ' | not saved yet'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground sm:text-xs" data-testid="autosave-indicator" aria-live="polite">
-          {isSavingDraft ? (
+          {saveState === 'saving' ? (
             <>
               <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
               <span>Saving...</span>
             </>
+          ) : saveState === 'error' ? (
+            <span className="text-destructive">Save failed. Kept as a draft; will retry.</span>
+          ) : saveState === 'dirty' ? (
+            <span>Unsaved changes. Auto-saves within 30s.</span>
+          ) : savedAt ? (
+            <span>Saved at {new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           ) : (
-            <>
-              <span className="sm:hidden">{projectId ? 'Auto-saves every 30s' : 'Draft auto-saves'}</span>
-              <span className="hidden sm:inline">{projectId ? 'Click Save & Compile to store changes' : 'Click Save & Compile to create the project'}</span>
-            </>
+            <span>{projectId ? 'All changes saved' : 'Auto-saves after your first edit'}</span>
           )}
         </div>
       </header>
@@ -420,7 +475,9 @@ function EditorContent() {
 
       <ActionBar
         onSaveAndCompile={handleSaveAndCompile}
-        onDownloadPdf={handleDownloadPdf}
+        onPrint={handlePrint}
+        onExport={handleExport}
+        exporting={exporting}
         isCompiling={isCompiling}
         hasPreview={!!previewHtml}
         status={status}

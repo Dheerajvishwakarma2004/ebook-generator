@@ -43,7 +43,7 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
       chapters: [
         ...ebook.chapters,
         {
-          id: newChapterId,
+          id: ebook.chapters.some((c) => c.id === newChapterId) ? `${newChapterId}-${ebook.chapters.length}` : newChapterId,
           title: `Chapter ${ebook.chapters.length + 1}`,
           content: '',
         },
@@ -55,14 +55,26 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
     if (ebook.chapters.length === 1) {
       return
     }
+    const chapter = ebook.chapters.find((ch) => ch.id === id)
+    if (chapter?.content.trim() && !window.confirm(`Delete "${chapter.title || 'this chapter'}" and its text?`)) {
+      return
+    }
     setEbook({
       ...ebook,
       chapters: ebook.chapters.filter((ch) => ch.id !== id),
     })
   }
 
+  const handleMoveChapter = (index: number, direction: -1 | 1) => {
+    const target = index + direction
+    if (target < 0 || target >= ebook.chapters.length) return
+    const chapters = [...ebook.chapters]
+    ;[chapters[index], chapters[target]] = [chapters[target], chapters[index]]
+    setEbook({ ...ebook, chapters })
+  }
+
   return (
-    <div className="flex flex-col gap-8 p-8">
+    <div className="flex flex-col gap-8 p-4 sm:p-8">
       <div>
         <div className="mb-6 flex items-center gap-2">
           <div className="h-1 w-1 rounded-full bg-accent" />
@@ -81,6 +93,7 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
               type="text"
               value={ebook.title}
               onChange={(e) => handleTitleChange(e.target.value)}
+              maxLength={200}
               placeholder="Enter book title"
               className="mt-2 w-full rounded-lg border border-border bg-card px-4 py-3 text-base text-foreground placeholder-muted-foreground transition-all focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
@@ -95,6 +108,7 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
               type="text"
               value={ebook.author}
               onChange={(e) => handleAuthorChange(e.target.value)}
+              maxLength={200}
               placeholder="Enter author name"
               className="mt-2 w-full rounded-lg border border-border bg-card px-4 py-3 text-base text-foreground placeholder-muted-foreground transition-all focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
@@ -109,6 +123,7 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
               type="text"
               value={ebook.subtitle || ''}
               onChange={(e) => handleSubtitleChange(e.target.value)}
+              maxLength={300}
               placeholder="Enter subtitle"
               className="mt-2 w-full rounded-lg border border-border bg-card px-4 py-3 text-base text-foreground placeholder-muted-foreground transition-all focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
@@ -126,6 +141,7 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
           </div>
           <Button
             onClick={handleAddChapter}
+            disabled={ebook.chapters.length >= 200}
             className="rounded-lg bg-accent text-xs font-semibold uppercase tracking-wide text-accent-foreground hover:bg-accent/90"
             size="sm"
           >
@@ -133,11 +149,19 @@ export default function EditorPanel({ ebook, setEbook }: EditorPanelProps) {
           </Button>
         </div>
 
+        <p className="mb-4 text-xs text-muted-foreground" id="formatting-help">
+          Formatting: a blank line starts a new paragraph. Start a line with <code>- </code> for a bullet,{' '}
+          <code>1. </code> for a numbered item, <code>## </code> for a section heading. Use <code>**bold**</code> and{' '}
+          <code>*italic*</code>.
+        </p>
         <div className="space-y-3">
-          {ebook.chapters.map((chapter) => (
+          {ebook.chapters.map((chapter, index) => (
             <ChapterCard
               key={chapter.id}
               chapter={chapter}
+              index={index}
+              total={ebook.chapters.length}
+              onMove={(direction) => handleMoveChapter(index, direction)}
               onTitleChange={(title) => handleChapterTitleChange(chapter.id, title)}
               onContentChange={(content) => handleChapterContentChange(chapter.id, content)}
               onRemove={() => handleRemoveChapter(chapter.id)}

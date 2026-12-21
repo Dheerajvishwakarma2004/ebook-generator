@@ -67,6 +67,9 @@ export default function PreviewPanel({ previewHtml, isCompiling }: PreviewPanelP
               ref={iframeRef}
               id="ebook-preview-frame"
               srcDoc={previewHtml}
+              // No scripts run inside the book. Same origin lets the editor size the frame
+              // and call print(); allow-modals lets the print dialog open.
+              sandbox="allow-same-origin allow-modals"
               style={{ height: iframeHeight }}
               className="mx-auto block w-[6.5in] max-w-full border-none"
               title="eBook Preview"

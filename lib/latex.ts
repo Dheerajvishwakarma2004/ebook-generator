@@ -453,16 +453,38 @@ Water early in the morning. Prices start at 5\\% off.
 `
 
 // ----- Chapter text to typeset HTML -----
-// Chapter content is plain text. Lines starting with "- " or "* " become an
-// itemize list (<ul>), lines starting with "1. " or "1) " an enumerate list (<ol>).
+// Chapter content is plain text with a few light markers:
+//   "- " or "* " at line start   -> bulleted list (<ul>)
+//   "1. " or "1) " at line start -> numbered list (<ol>)
+//   "## " / "### " at line start -> section / subsection heading (<h3> / <h4>)
+//   **bold** and *italic*        -> <strong> / <em>
 // Everything else is grouped into paragraphs; single line breaks are kept.
+// The output is XHTML-safe (used for EPUB too): every tag is closed and all text is escaped.
 
 const BULLET_LINE = /^\s*[-*\u2022]\s+(.*)$/
 const NUMBER_LINE = /^\s*(\d{1,4})[.)]\s+(.*)$/
+const HEADING_LINE = /^(#{2,3})\s+(.+)$/
+// Characters that are not allowed in XML 1.0 documents (EPUB XHTML would be invalid)
+const XML_INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g
 
-type Block = { kind: 'p'; lines: string[] } | { kind: 'ul' | 'ol'; items: string[]; start: number }
+type Block =
+  | { kind: 'p'; lines: string[] }
+  | { kind: 'ul' | 'ol'; items: string[]; start: number }
+  | { kind: 'h'; level: 3 | 4; text: string }
 
-/** Converts plain chapter text to escaped HTML with paragraphs and lists. */
+/** Removes characters that are invalid in XML/XHTML. */
+export function stripInvalidXml(text: string): string {
+  return text.replace(XML_INVALID, '')
+}
+
+/** Escapes text, then applies **bold** and *italic* markers. */
+function inline(text: string): string {
+  return escapeHtml(stripInvalidXml(text))
+    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])/g, '$1<em>$2</em>')
+}
+
+/** Converts plain chapter text to escaped HTML with paragraphs, lists and headings. */
 export function contentToHtml(text: string): string {
   const blocks: Block[] = []
   let current: Block | null = null
@@ -475,6 +497,12 @@ export function contentToHtml(text: string): string {
     const line = raw.trimEnd()
     if (!line.trim()) {
       flush()
+      continue
+    }
+    const heading = HEADING_LINE.exec(line.trim())
+    if (heading) {
+      flush()
+      blocks.push({ kind: 'h', level: heading[1].length === 2 ? 3 : 4, text: heading[2].trim() })
       continue
     }
     const bullet = BULLET_LINE.exec(line)
@@ -494,7 +522,7 @@ export function contentToHtml(text: string): string {
     const cur = current as Block | null
     if (cur && cur.kind === 'p') {
       cur.lines.push(line.trim())
-    } else if (cur && /^\s{2,}/.test(raw)) {
+    } else if (cur && cur.kind !== 'h' && /^\s{2,}/.test(raw)) {
       // indented continuation of the previous list item
       cur.items[cur.items.length - 1] += ' ' + line.trim()
     } else {
@@ -506,9 +534,10 @@ export function contentToHtml(text: string): string {
 
   return blocks
     .map((b) => {
-      if (b.kind === 'p') return `<p>${b.lines.map(escapeHtml).join('<br/>')}</p>`
+      if (b.kind === 'p') return `<p>${b.lines.map(inline).join('<br/>')}</p>`
+      if (b.kind === 'h') return `<h${b.level} class="section-heading">${inline(b.text)}</h${b.level}>`
       const start = b.kind === 'ol' && b.start !== 1 ? ` start="${b.start}"` : ''
-      return `<${b.kind}${start}>${b.items.map((it) => `<li>${escapeHtml(it.trim())}</li>`).join('')}</${b.kind}>`
+      return `<${b.kind}${start}>${b.items.map((it) => `<li>${inline(it.trim())}</li>`).join('')}</${b.kind}>`
     })
     .join('\n')
 }
