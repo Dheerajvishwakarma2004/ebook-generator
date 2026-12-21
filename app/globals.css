@@ -2,60 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens. One light "paper and ink" theme; see docs/ARCHITECTURE.md#design-system.
+ * Colours are HSL channels so Tailwind can apply opacity (bg-primary/10).
+ * Contrast (WCAG): foreground on background 16:1, muted-foreground on card and background
+ * >= 5.5:1, primary-foreground on primary 9:1, success/warning/destructive text on their
+ * soft backgrounds >= 4.8:1.
+ */
 @layer base {
   :root {
-    --background: 240 9% 4%;
-    --foreground: 240 5% 96%;
-    --card: 240 11% 9%;
-    --card-foreground: 240 5% 96%;
-    --popover: 240 11% 9%;
-    --popover-foreground: 240 5% 96%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 240 9% 4%;
-    --secondary: 240 6% 14%;
-    --secondary-foreground: 240 5% 96%;
-    --muted: 240 6% 50%;
-    --muted-foreground: 240 6% 58%;
-    --accent: 217 91% 60%;
-    --accent-foreground: 240 9% 4%;
-    --border: 240 11% 18%;
-    --input: 240 11% 18%;
-    --ring: 217 91% 60%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 240 5% 96%;
-    --radius: 0.5rem;
-    --chart-1: 217 91% 60%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 258 90% 66%;
-    --chart-5: 340 75% 55%;
-  }
+    /* Surfaces */
+    --background: 40 33% 98%; /* paper #FBFAF7 */
+    --foreground: 224 30% 12%; /* ink #151B28 */
+    --card: 0 0% 100%;
+    --card-foreground: 224 30% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 30% 12%;
+    --surface-sunken: 40 22% 95%; /* section bands, sidebars */
+    --canvas: 0 0% 91%; /* behind the book preview (matches the compiled page background) */
 
-  .dark {
-    --background: 240 9% 4%;
-    --foreground: 240 5% 96%;
-    --card: 240 11% 9%;
-    --card-foreground: 240 5% 96%;
-    --popover: 240 11% 9%;
-    --popover-foreground: 240 5% 96%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 240 9% 4%;
-    --secondary: 240 6% 14%;
-    --secondary-foreground: 240 5% 96%;
-    --muted: 240 6% 50%;
-    --muted-foreground: 240 6% 58%;
-    --accent: 217 91% 60%;
-    --accent-foreground: 240 9% 4%;
-    --border: 240 11% 18%;
-    --input: 240 11% 18%;
-    --ring: 217 91% 60%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 240 5% 96%;
-    --chart-1: 217 91% 60%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 258 90% 66%;
-    --chart-5: 340 75% 55%;
+    /* Brand */
+    --primary: 228 58% 33%; /* ink blue #23367F */
+    --primary-foreground: 0 0% 100%;
+    --primary-soft: 228 60% 96%;
+    --highlight: 16 62% 44%; /* terracotta, decorative only */
+
+    /* Neutrals (shadcn names) */
+    --secondary: 40 20% 94%;
+    --secondary-foreground: 224 30% 12%;
+    --muted: 40 18% 94%;
+    --muted-foreground: 222 10% 38%;
+    --accent: 40 24% 93%; /* hover background for ghost/outline controls */
+    --accent-foreground: 224 30% 12%;
+    --border: 36 16% 86%;
+    --input: 36 12% 78%;
+    --ring: 228 64% 46%;
+
+    /* Status */
+    --destructive: 0 68% 44%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-soft: 0 75% 96%;
+    --success: 152 62% 24%;
+    --success-foreground: 0 0% 100%;
+    --success-soft: 145 45% 94%;
+    --warning: 30 92% 27%;
+    --warning-soft: 42 90% 93%;
+
+    /* Shape and depth */
+    --radius: 0.625rem;
+    --shadow-xs: 0 1px 2px rgb(21 27 40 / 0.06);
+    --shadow-sm: 0 1px 3px rgb(21 27 40 / 0.08), 0 1px 2px rgb(21 27 40 / 0.04);
+    --shadow-md: 0 6px 16px -4px rgb(21 27 40 / 0.1), 0 2px 4px rgb(21 27 40 / 0.05);
+    --shadow-lg: 0 18px 40px -12px rgb(21 27 40 / 0.2), 0 4px 10px rgb(21 27 40 / 0.06);
+    --shadow-book: 0 1px 1px rgb(21 27 40 / 0.08), 0 10px 24px -8px rgb(21 27 40 / 0.28);
+
+    /* Layout */
+    --header-height: 4rem;
+
+    --chart-1: 228 58% 33%;
+    --chart-2: 152 62% 24%;
+    --chart-3: 16 62% 44%;
+    --chart-4: 268 45% 45%;
+    --chart-5: 40 80% 40%;
+    --sidebar-background: 40 22% 95%;
+    --sidebar-foreground: 224 30% 12%;
+    --sidebar-primary: 228 58% 33%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 40 24% 93%;
+    --sidebar-accent-foreground: 224 30% 12%;
+    --sidebar-border: 36 16% 86%;
+    --sidebar-ring: 228 64% 46%;
   }
 }
 
@@ -64,16 +80,27 @@
     @apply border-border;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--header-height) + 1rem);
+  }
+
   body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-      'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+    @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
   }
 
   input,
   textarea,
-  button {
+  button,
+  select {
     font-family: inherit;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 
   /* Visible keyboard focus on every interactive element (a11y) */
@@ -81,11 +108,78 @@
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
   }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.15);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Type scale: display / h1 / h2 / h3 / lead / eyebrow / body / small */
+  .type-display {
+    @apply font-serif text-[2.5rem] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-6xl lg:text-[4.25rem];
+  }
+  .type-h1 {
+    @apply font-serif text-3xl font-semibold leading-tight tracking-[-0.015em] sm:text-4xl;
+  }
+  .type-h2 {
+    @apply font-serif text-2xl font-semibold leading-snug tracking-[-0.01em] sm:text-3xl;
+  }
+  .type-h3 {
+    @apply text-base font-semibold leading-snug;
+  }
+  .type-lead {
+    @apply text-base leading-relaxed text-muted-foreground sm:text-lg;
+  }
+  .type-eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-primary;
+  }
+
+  /* Form controls shared by every page (shadcn Input/Textarea use the same look) */
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-foreground;
+  }
+  .field-hint {
+    @apply mt-1.5 text-xs leading-relaxed text-muted-foreground;
+  }
+  .field-control {
+    @apply block min-h-11 w-full rounded-md border border-input bg-card px-3.5 py-2.5 text-base text-foreground shadow-[var(--shadow-xs)] transition-colors placeholder:text-muted-foreground/80 hover:border-foreground/30 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm;
+  }
+  select.field-control {
+    @apply appearance-none bg-no-repeat pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23525a6b' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+  }
+
+  .surface-card {
+    @apply rounded-lg border border-border bg-card shadow-[var(--shadow-sm)];
+  }
+
+  /* Text link with a 44 px tall hit area on touch screens */
+  .link-quiet {
+    @apply inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-9;
+  }
+  .link-primary {
+    @apply font-medium text-primary underline-offset-4 hover:underline;
+  }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
   }
+  .shadow-book {
+    box-shadow: var(--shadow-book);
+  }
 }
-
