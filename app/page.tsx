@@ -156,7 +156,7 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="border-t border-border py-8 text-center text-xs text-muted-foreground">
-        No-Code eBook Generator -- Powered by LaTeX
+        No-code eBook generator. Export as EPUB, HTML or PDF.
       </footer>
     </div>
   )

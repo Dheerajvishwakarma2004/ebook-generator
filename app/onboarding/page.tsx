@@ -105,22 +105,22 @@ export default function OnboardingPage() {
                   {
                     icon: '📚',
                     title: 'Create eBooks',
-                    description: 'Design beautiful ebooks using pre-made templates or create your own custom templates'
+                    description: 'Pick a template, write your chapters and download your book as EPUB, HTML or PDF'
                   },
                   {
                     icon: '🎨',
                     title: 'Customize Templates',
-                    description: 'Adjust positions, styles, and content to match your brand and vision'
+                    description: 'Edit the text and move the cover elements and chapter headings in your own copy'
                   },
                   {
                     icon: '💰',
                     title: 'Share Templates',
-                    description: 'Publish your templates for others to use. Creators get a fixed revenue share perk (a future feature, nothing is paid out today)'
+                    description: 'Publish your templates for others to use. Creators get a fixed 30% revenue share perk. Payouts: available in a future release'
                   },
                   {
                     icon: '🚀',
                     title: 'Go Premium (Optional)',
-                    description: 'Unlock AI-powered template creation and advanced features'
+                    description: 'Create templates by importing a .txt or .md document (rule-based, no AI). Premium is not self-service yet'
                   }
                 ].map((feature, idx) => (
                   <div key={idx} className="flex gap-4 rounded-lg border border-border/50 bg-background p-4">
@@ -234,8 +234,9 @@ export default function OnboardingPage() {
                     <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
                       <li>✓ Create custom templates</li>
                       <li>✓ Publish templates to the library</li>
-                      <li>✓ View usage analytics</li>
-                      <li>✓ Fixed revenue share perk (payouts are a future feature)</li>
+                      <li>✓ See how often your templates are used</li>
+                      <li>✓ Fixed 30% revenue share perk</li>
+                      <li data-testid="payouts-future">Payouts: available in a future release</li>
                     </ul>
                   </div>
                   <div
@@ -337,7 +338,7 @@ export default function OnboardingPage() {
                       <div>
                         <h3 className="font-semibold text-foreground">Premium Creator (coming soon)</h3>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          AI-powered template builder and advanced customization. Registers your interest; premium is not active yet.
+                          Template import from .txt or .md documents. Registers your interest; premium is not active yet.
                         </p>
                       </div>
                       <div

@@ -13,7 +13,8 @@ import {
   getTemplateSuggestions,
   resolveSuggestion,
 } from '@/lib/firestore'
-import { DEFAULT_REVENUE_SHARE, REVENUE_PERK_NOTE } from '@/lib/revenue'
+import { DEFAULT_REVENUE_SHARE } from '@/lib/revenue'
+import PayoutsNotice from '@/components/payouts-notice'
 import { sanitizePatch, describePatch } from '@/lib/suggestion-patch'
 import { Button } from '@/components/ui/button'
 import type { Template, TemplateSuggestion } from '@/lib/types'
@@ -68,6 +69,7 @@ export default function TemplateEditPage() {
   }, [user, authLoading, templateId, router])
 
   const handleAddTag = () => {
+    if (tags.length >= 20) return
     if (tagInput.trim() && !tags.includes(tagInput.trim())) {
       setTags([...tags, tagInput.trim()])
       setTagInput('')
@@ -188,13 +190,13 @@ export default function TemplateEditPage() {
         </div>
 
         {error && (
-          <div className="mb-6 rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
+          <div className="mb-6 rounded-lg bg-destructive/10 p-4 text-sm text-destructive" role="alert">
             {error}
           </div>
         )}
 
         {success && (
-          <div className="mb-6 rounded-lg bg-green-500/10 p-4 text-sm text-green-400">
+          <div className="mb-6 rounded-lg bg-green-500/10 p-4 text-sm text-green-400" role="status">
             {success}
           </div>
         )}
@@ -308,11 +310,12 @@ export default function TemplateEditPage() {
                 <Button onClick={handleUnpublish} variant="outline" className="w-full bg-transparent">
                   Unpublish
                 </Button>
+                <PayoutsNotice compact />
                 </>
               ) : (
                 <>
                   <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                    <label htmlFor="tpl-tag-input" className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
                       Tags
                     </label>
                     <div className="flex gap-2 mb-2">
@@ -320,7 +323,14 @@ export default function TemplateEditPage() {
                         type="text"
                         value={tagInput}
                         onChange={(e) => setTagInput(e.target.value)}
-                        onKeyPress={(e) => e.key === 'Enter' && handleAddTag()}
+                        id="tpl-tag-input"
+                        maxLength={40}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            handleAddTag()
+                          }
+                        }}
                         placeholder="Add tag..."
                         className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
                       />
@@ -336,6 +346,8 @@ export default function TemplateEditPage() {
                       {tags.map((tag) => (
                         <button
                           key={tag}
+                          type="button"
+                          aria-label={`Remove tag ${tag}`}
                           onClick={() => handleRemoveTag(tag)}
                           className="rounded-full bg-foreground/10 px-3 py-1 text-xs font-medium text-foreground hover:bg-foreground/20 transition-colors"
                         >
@@ -352,7 +364,7 @@ export default function TemplateEditPage() {
                   >
                     {publishing ? 'Publishing...' : 'Publish Template'}
                   </Button>
-                  <p className="text-[11px] text-muted-foreground">{REVENUE_PERK_NOTE}</p>
+                  <PayoutsNotice compact />
                 </>
               )}
 

@@ -53,10 +53,13 @@ export default function LibraryPage() {
     const filtered = all.filter((t) => {
       if (category !== 'All' && t.category !== category) return false
       if (!q) return true
-      const tags = communityIds.has(t.id) ? (t as Template).tags || [] : []
+      const isCommunity = communityIds.has(t.id)
+      const tags = isCommunity ? (t as Template).tags || [] : []
+      const creator = isCommunity ? (t as Template).creatorName || '' : 'built-in'
       return (
         t.name.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
+        creator.toLowerCase().includes(q) ||
         tags.some((tag) => tag.toLowerCase().includes(q))
       )
     })
@@ -109,7 +112,7 @@ export default function LibraryPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, description or tag"
+            placeholder="Search by name, creator, description or tag"
             aria-label="Search templates"
             className="w-full max-w-xs rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
@@ -153,7 +156,7 @@ export default function LibraryPage() {
               <TemplateCard template={template} onSelect={(t) => router.push(`/library/${t.id}`)} />
               {communityIds.has(template.id) && (
                 <span className="pointer-events-none absolute right-3 top-3 z-20 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white">
-                  Community | {(template as Template).usageCount || 0} uses
+                  By {(template as Template).creatorName || 'Anonymous'} | {(template as Template).usageCount || 0} uses
                 </span>
               )}
             </div>

@@ -4,10 +4,19 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
-import { getUserTemplates, getUserProjects, deleteUserProject, getPendingSuggestionCounts, getUserDraft } from '@/lib/firestore'
+import {
+  getUserTemplates,
+  getUserProjects,
+  deleteUserProject,
+  getPendingSuggestionCounts,
+  getUserDraft,
+  updateUserProject,
+  createUserProject,
+} from '@/lib/firestore'
 import { logOut } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import type { Template, UserProject } from '@/lib/types'
+import PayoutsNotice from '@/components/payouts-notice'
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -18,6 +27,10 @@ export default function DashboardPage() {
   const [pending, setPending] = useState<Record<string, number>>({})
   const [hasDraft, setHasDraft] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
+  const [busyProject, setBusyProject] = useState<string | null>(null)
   const loggingOut = useRef(false)
   const [activeTab, setActiveTab] = useState<'projects' | 'templates'>('projects')
 
@@ -41,6 +54,7 @@ export default function DashboardPage() {
 
     const loadData = async () => {
       setLoading(true)
+      setLoadError('')
       try {
         const [userTemplates, userProjects, counts, draft] = await Promise.all([
           getUserTemplates(user.uid),
@@ -54,6 +68,7 @@ export default function DashboardPage() {
         setHasDraft(!!draft)
       } catch (error) {
         console.warn('Failed to load data (Firestore rules may not be deployed):', error)
+        setLoadError('Could not load your projects and templates. Check your connection and reload the page.')
       } finally {
         setLoading(false)
       }
@@ -71,6 +86,56 @@ export default function DashboardPage() {
       setProjects((list) => list.filter((p) => p.id !== project.id))
     } catch {
       setDeleteError('Could not delete the project. Please try again.')
+    }
+  }
+
+  const startRename = (project: UserProject) => {
+    setDeleteError('')
+    setRenaming(project.id)
+    setRenameValue(project.title)
+  }
+
+  const handleRename = async (e: React.FormEvent, project: UserProject) => {
+    e.preventDefault()
+    const title = renameValue.trim()
+    if (!title) {
+      setDeleteError('A project title cannot be empty.')
+      return
+    }
+    setBusyProject(project.id)
+    try {
+      await updateUserProject(project.id, { title: title.slice(0, 200) })
+      setProjects((list) => list.map((p) => (p.id === project.id ? { ...p, title: title.slice(0, 200), updatedAt: Date.now() } : p)))
+      setRenaming(null)
+    } catch {
+      setDeleteError('Could not rename the project. Please try again.')
+    } finally {
+      setBusyProject(null)
+    }
+  }
+
+  const handleDuplicate = async (project: UserProject) => {
+    if (!user) return
+    setDeleteError('')
+    setBusyProject(project.id)
+    try {
+      const copy = {
+        title: `${project.title} (copy)`.slice(0, 200),
+        author: project.author,
+        subtitle: project.subtitle ?? '',
+        chapters: project.chapters,
+        customizations: project.customizations ?? {},
+        elementPositions: project.elementPositions ?? {},
+        templateSource: project.templateSource ?? 'builtin',
+        status: 'draft' as const,
+      }
+      const id = await createUserProject(user.uid, project.templateId, copy)
+      const now = Date.now()
+      setProjects((list) => [{ ...copy, id, userId: user.uid, templateId: project.templateId, createdAt: now, updatedAt: now }, ...list])
+    } catch {
+      setDeleteError('Could not duplicate the project. Please try again.')
+    } finally {
+      setBusyProject(null)
     }
   }
 
@@ -136,8 +201,10 @@ export default function DashboardPage() {
       {/* Tabs */}
       <div className="border-b border-border bg-card">
         <div className="mx-auto max-w-7xl px-6">
-          <div className="flex gap-8">
+          <div className="flex gap-8" role="tablist" aria-label="Dashboard sections">
             <button
+              role="tab"
+              aria-selected={activeTab === 'projects'}
               onClick={() => setActiveTab('projects')}
               className={`border-b-2 px-1 py-4 text-sm font-semibold transition-colors ${
                 activeTab === 'projects'
@@ -148,6 +215,8 @@ export default function DashboardPage() {
               My Projects ({projects.length})
             </button>
             <button
+              role="tab"
+              aria-selected={activeTab === 'templates'}
               onClick={() => setActiveTab('templates')}
               className={`border-b-2 px-1 py-4 text-sm font-semibold transition-colors ${
                 activeTab === 'templates'
@@ -162,7 +231,10 @@ export default function DashboardPage() {
       </div>
 
       {/* Content */}
-      <div className="mx-auto max-w-7xl px-6 py-8">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        {loadError && (
+          <p className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive" role="alert">{loadError}</p>
+        )}
         {loading ? (
           <div className="text-center">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-accent mx-auto" />
@@ -203,28 +275,65 @@ export default function DashboardPage() {
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {projects.map((project) => (
-                  <div key={project.id} className="group rounded-lg border border-border bg-card p-4 transition-all hover:border-accent hover:shadow-lg">
-                    <Link href={`/editor?project=${project.id}`} className="block">
-                      <h3 className="font-semibold text-foreground group-hover:text-accent">
-                        {project.title}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        by {project.author}
-                      </p>
-                      <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="rounded-full bg-foreground/10 px-2 py-1">
-                          {project.chapters.length} chapters
-                        </span>
-                        <span className="rounded-full bg-foreground/10 px-2 py-1">
-                          {project.status}
-                        </span>
-                      </div>
-                    </Link>
-                    <div className="mt-3 flex items-center justify-between text-xs">
-                      <Link href={`/editor?project=${project.id}`} className="font-medium text-accent hover:underline">
+                  <div key={project.id} data-testid="project-card" className="group rounded-lg border border-border bg-card p-4 transition-all hover:border-accent hover:shadow-lg">
+                    {renaming === project.id ? (
+                      <form onSubmit={(e) => handleRename(e, project)} className="space-y-2">
+                        <label htmlFor={`rename-${project.id}`} className="block text-xs font-semibold text-muted-foreground">
+                          New title
+                        </label>
+                        <input
+                          id={`rename-${project.id}`}
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          maxLength={200}
+                          autoFocus
+                          className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                        />
+                        <div className="flex gap-2">
+                          <Button type="submit" size="sm" disabled={busyProject === project.id}>Save</Button>
+                          <Button type="button" size="sm" variant="outline" className="bg-transparent" onClick={() => setRenaming(null)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <Link href={`/editor?project=${project.id}`} className="block">
+                        <h3 className="font-semibold text-foreground group-hover:text-accent">
+                          {project.title || 'Untitled'}
+                        </h3>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          by {project.author}
+                        </p>
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span className="rounded-full bg-foreground/10 px-2 py-1">
+                            {project.chapters.length} {project.chapters.length === 1 ? 'chapter' : 'chapters'}
+                          </span>
+                          <span className="rounded-full bg-foreground/10 px-2 py-1">
+                            {project.status}
+                          </span>
+                          {project.updatedAt ? (
+                            <span>Edited {new Date(project.updatedAt).toLocaleDateString()}</span>
+                          ) : null}
+                        </div>
+                      </Link>
+                    )}
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                      <Link href={`/editor?project=${project.id}`} className="font-medium text-accent hover:underline" aria-label={`Open ${project.title}`}>
                         Open
                       </Link>
-                      <button onClick={() => handleDeleteProject(project)} className="text-muted-foreground hover:text-destructive">
+                      <button type="button" onClick={() => startRename(project)} className="text-muted-foreground hover:text-foreground" aria-label={`Rename ${project.title}`}>
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicate(project)}
+                        disabled={busyProject === project.id}
+                        className="text-muted-foreground hover:text-foreground disabled:opacity-50"
+                        aria-label={`Duplicate ${project.title}`}
+                      >
+                        Duplicate
+                      </button>
+                      <button type="button" onClick={() => handleDeleteProject(project)} className="text-muted-foreground hover:text-destructive" aria-label={`Delete ${project.title}`}>
                         Delete
                       </button>
                     </div>
@@ -243,6 +352,18 @@ export default function DashboardPage() {
                 </Button>
               </Link>
             </div>
+
+            <section aria-labelledby="creator-stats" className="mb-6 rounded-lg border border-border bg-card p-4" data-testid="creator-stats">
+              <h3 id="creator-stats" className="text-sm font-semibold text-foreground">Creator stats</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {templates.filter((t) => t.isPublished).length} published{' '}
+                {templates.filter((t) => t.isPublished).length === 1 ? 'template' : 'templates'},{' '}
+                {templates.reduce((n, t) => n + (t.isPublished ? t.usageCount || 0 : 0), 0)} uses by other people
+              </p>
+              <div className="mt-3">
+                <PayoutsNotice />
+              </div>
+            </section>
 
             {templates.length === 0 ? (
               <div className="rounded-lg border border-border bg-card p-12 text-center">

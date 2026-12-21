@@ -22,6 +22,7 @@ export function filterLibrary(all: Template[], options: { category?: string; sea
     return (
       t.name.toLowerCase().includes(search) ||
       t.description.toLowerCase().includes(search) ||
+      (t.creatorName || '').toLowerCase().includes(search) ||
       (t.tags || []).some((tag) => tag.toLowerCase().includes(search))
     )
   })
