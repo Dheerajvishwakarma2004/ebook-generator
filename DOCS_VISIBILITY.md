@@ -12,13 +12,15 @@ The repository is public. This file says which documents to keep in it (PUBLIC) 
 | `docs/FIREBASE_SETUP.md` | PUBLIC | Step by step Firebase setup for anyone running their own copy. Placeholders only, no keys |
 | `docs/BACKEND_DECISION.md` | PUBLIC | Explains the Firebase and built-in backend trade-offs, limits and what to harden. Contains no secrets, and it tells contributors where the known weaknesses are, which the public rules file and source already show. Move it to `docs/internal/` if you prefer not to publish the weaknesses list |
 | `docs/ARCHITECTURE.md` | PUBLIC | Explains routes and data model. Security does not depend on hiding it |
-| `docs/FEATURES.md` | PUBLIC | Honest feature status and dropped items |
+| `docs/PRD.md` | PUBLIC | Product scope, goals and non-goals. It explains what the app does and does not promise (payouts, AI), which users and contributors need; it holds no secrets, no business numbers and no security detail |
+| `docs/FEATURE_LIST.md` | PUBLIC | Feature status with acceptance criteria and the test that proves each one. Replaces `docs/FEATURES.md`. Useful for contributors and honest with users about what is partial or future |
 | `docs/API.md` | PUBLIC | Compile API and built-in backend route contract. The backend is selected only by `NEXT_PUBLIC_BACKEND` (env only, no UI switch); `/api/backend/*` is 404 unless it is `custom` |
-| `docs/SECURITY.md` | PUBLIC | Rules model, built-in backend rule to route mapping and vulnerability reporting. Keep it public so reporters know where to go |
+| `docs/SECURITY.md` | PUBLIC | Public-safe summary: rules model, built-in backend protections, accepted risks at a high level, and vulnerability reporting. Keep it public so reporters know where to go |
 | `docs/CHANGELOG.md` | PUBLIC | Change history |
 | `DOCS_VISIBILITY.md` | PRIVATE | Owner guidance about what to publish. Remove from the public repo once you have acted on it |
 | `docs/internal/BACKEND_SETUP_COMPLETE.md` | PRIVATE | Internal status note that mentions a previously exposed key and known gaps |
 | `docs/internal/FIREBASE_IMPLEMENTATION.md` | PRIVATE | Developer scratch notes, not useful to outside readers |
+| `docs/internal/SECURITY_AUDIT.md` | PRIVATE | Detailed findings with the pre-fix weaknesses, severities and the accepted risks an attacker could still use. Keep out of the public repo |
 | `.agents/` (task files, not markdown) | PRIVATE | Agent task state and planning notes. Now in `.gitignore` |
 
 ## Keep private files out of git
@@ -45,4 +47,5 @@ If any of these were already pushed, they remain in git history and on GitHub un
 - [ ] Firestore rules from `firestore.rules` are deployed (`firebase deploy --only firestore:rules,firestore:indexes`)
 - [ ] Firebase Auth authorized domains list only your domains
 - [ ] Premium accounts are granted only by you in the console
-- [ ] `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm test` and `pnpm build` pass
+- [ ] `pnpm check:firebase` reports no problems
+- [ ] `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm test`, `pnpm test:e2e`, `pnpm test:rules` and `pnpm build` pass

@@ -48,12 +48,18 @@ cp .env.local.example .env.local
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | yes | Firebase web config |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | yes | Firebase web config |
 | `NEXT_PUBLIC_BACKEND` | no | `firebase` (default) or `custom`. The single backend switch, inlined at build time. Rebuild or restart after changing it. `/api/backend/*` returns 404 unless it is `custom` |
-| `CUSTOM_DB_PATH` | no | SQLite file for the built-in backend, default `.data/ebook.db` (gitignored). Server only |
+| `CUSTOM_DB_DRIVER` | no | `sqlite` (default) or `postgres`. Database for the built-in backend. Server only |
+| `CUSTOM_DB_PATH` | no | SQLite file, default `.data/ebook.db` (gitignored). Must end in `.db`, `.sqlite` or `.sqlite3` and must not be inside `public/`, `.next/`, `app/` or `node_modules/`, otherwise the server refuses to start the backend. Server only |
+| `CUSTOM_DB_URL` | with `postgres` | PostgreSQL connection string, for example `postgres://user:password@host:5432/ebook?sslmode=require`. Keep it secret (server only, never `NEXT_PUBLIC_`) |
+| `CUSTOM_DB_POOL_MAX` | no | PostgreSQL pool size, default 10 |
+| `CUSTOM_DB_MIGRATIONS_DIR` | no | Directory with the `.sql` migrations, default `db/migrations/postgres` |
 | `CUSTOM_COOKIE_SECURE` | no | `true` or `false` overrides the Secure cookie flag. Default is on in production. Set `false` when serving the production build over plain http (for example local tests) |
 | `CUSTOM_ALLOWED_ORIGINS` | no | Extra comma separated origins allowed to send writes. Required behind a TLS-terminating proxy that rewrites the host or scheme, otherwise every write returns `bad-origin`. Set it together with `CUSTOM_TRUST_PROXY`, for example `https://books.example.com` |
 | `CUSTOM_TRUST_PROXY` | no | `true` reads the client address from `x-forwarded-for` for rate limiting. Only enable behind a proxy you control. When unset, per-address limits are skipped (so one shared bucket cannot lock out every user) and only the per-address-and-email limits apply. Set it in production |
-| `NEXT_PUBLIC_USE_EMULATOR` | no | `true` in development connects Auth (9099), Firestore (8080) and Storage (9199) emulators |
-| `NEXT_PUBLIC_AD_REVENUE_PER_USE` | no | Estimated gross ad revenue in USD per template use, default `0.05`. Only used by the backend revenue summary (payouts are a future implementation) |
+| `NEXT_PUBLIC_USE_EMULATOR` | no | `true` in development connects the Auth (9099) and Firestore (8181) emulators, the ports in `firebase.json` |
+| `NEXT_PUBLIC_AD_REVENUE_PER_USE` | no | Legacy. Only used by an internal estimate that is not shown anywhere (payouts are a future release) |
+
+Check the Firebase values with `pnpm check:firebase` (prints only variable names and problems, never values).
 
 Without the Firebase variables the app still builds and the public pages, compile API and built-in backend work. Firebase features fail at runtime, and `lib/firebase.ts` warns in the console only when Firebase is the active backend.
 
@@ -95,7 +101,7 @@ To run only the built-in backend, set `NEXT_PUBLIC_BACKEND=custom` and no Fireba
 | Command | What it runs |
 | --- | --- |
 | `pnpm test` | vitest unit and API tests, including the built-in backend (`tests/custom-backend.test.ts`) |
-| `pnpm test:e2e` | 18 Playwright tests (9 at 375px, 9 at 1280px). It deletes `/tmp/e2e.db`, builds with `NEXT_PUBLIC_BACKEND=custom`, and starts the server on port 3100 with `CUSTOM_COOKIE_SECURE=false`. Set `E2E_REUSE_SERVER=1` to reuse a running server. Install a browser once with `pnpm exec playwright install chromium` |
+| `pnpm test:e2e` | Playwright tests at 375px and 1280px, see `tests/e2e/`. It deletes `/tmp/e2e.db`, builds with `NEXT_PUBLIC_BACKEND=custom`, and starts the server on port 3100 with `CUSTOM_COOKIE_SECURE=false`. Set `E2E_REUSE_SERVER=1` to reuse a running server. Install a browser once with `pnpm exec playwright install chromium` |
 | `pnpm test:rules` | `firestore.rules` on the Firestore emulator (18 tests). Needs Java 11+. The emulator uses port 8181 (set in `firebase.json`). If the home directory is read-only, run with `HOME=/tmp/fbhome` |
 
 The e2e run rebuilds `.next` with the custom backend as default. Run `pnpm build` again before deploying a Firebase default.

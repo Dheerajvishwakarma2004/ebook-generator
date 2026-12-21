@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased: functional audit (`feature/functional-audit`)
+
+Product
+- Real export: EPUB 3 download (passes epubcheck 5.1.0), print-ready HTML download, and PDF through the print dialog. Before, the only output was the HTML preview and its print, which clipped every page at 9 in so long chapters were cut off in the PDF.
+- Editor: move chapters up and down, confirmation before deleting a chapter with text, `## ` headings and `**bold**`/`*italic*`, word count. Autosave now saves the project (it only wrote a draft for new books) every 30 s and when the tab is hidden, shows "Saved at", and warns before leaving with unsaved changes.
+- Dashboard: rename and duplicate projects; load errors are shown; creator stats with a disabled "Withdraw earnings" control.
+- Payouts: "Payouts: available in a future release" on the dashboard, the template publish sidebar and onboarding; the 30% share is a one-line perk.
+- Library search matches the creator name.
+- Template builder: LaTeX "Back" and switching to LaTeX on the design step no longer show an empty page.
+- Copy: no AI claims, no "Powered by LaTeX".
+
+Backend and security
+- Data-access interface (`lib/server/store`) with SQLite and PostgreSQL adapters (`CUSTOM_DB_DRIVER`, `CUSTOM_DB_URL`, migration in `db/migrations/postgres`). Recommendation: PostgreSQL for production (docs/BACKEND_DECISION.md).
+- Security audit with attack-style tests (`tests/security-audit.test.ts`): stronger async scrypt with rehash, streaming body caps, 415 for non-JSON writes, deep validation of stored books, per-user quotas, server-set `creatorName`, fixed revenue share, unique-user usage counting, `CUSTOM_DB_PATH` validation, rate limits and size caps on the book routes, sandboxed preview iframe, security headers (CSP, frame-ancestors, nosniff, Referrer-Policy).
+- Firebase: rules updated to match (fixed share, unique-user usage at `usage/{uid}`, bounded suggestions), rules tests cover every client query (28), index test, emulator port mismatch fixed (8080 vs 8181), auth emulator added, unused Storage SDK removed, `pnpm check:firebase`.
+
+Docs
+- New docs/PRD.md and docs/FEATURE_LIST.md (replaces docs/FEATURES.md), docs/internal/SECURITY_AUDIT.md; SECURITY, FIREBASE_SETUP (exact checklist), BACKEND_DECISION, API, SETUP, ARCHITECTURE, README updated.
+
 ## Unreleased: switchable backend fixes
 
 - The backend is now selected only by `NEXT_PUBLIC_BACKEND` (build time). The navigation switch and the `ebook.backend` localStorage override were removed, and `/api/backend/*` returns a generic 404 unless the backend is `custom`. `.env.local.example` was regrouped.
@@ -85,4 +104,4 @@
 - `FIREBASE_SETUP.md` became `docs/SETUP.md`, rewritten. `BACKEND_SETUP_COMPLETE.md` and `FIREBASE_IMPLEMENTATION.md` moved to `docs/internal/` and corrected.
 
 ### Not done
-See the dropped list in [FEATURES.md](./FEATURES.md#dropped-or-limited-with-reasons).
+See the dropped list in [FEATURE_LIST.md](./FEATURE_LIST.md#future-and-dropped).

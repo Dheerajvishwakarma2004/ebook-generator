@@ -15,7 +15,8 @@ Next.js (App Router) front end, Firebase Auth and Firestore for accounts and dat
 | `/editor` | `app/editor/page.tsx` | Chapter editor, live preview, layout editor, compile and print |
 | `/template-builder` | `app/template-builder/page.tsx` | Create a template: visual builder, LaTeX source, or premium document import |
 | `/template/[id]/edit` | `app/template/[id]/edit/page.tsx` | Creator only: publish, unpublish, delete, set revenue share, review suggestions. Non-creators are redirected to `/library/[id]` |
-| `POST /api/compile-ebook` | `app/api/compile-ebook/route.ts` | Compile to HTML, see [API.md](./API.md) |
+| `POST /api/compile-ebook` | `app/api/compile-ebook/route.ts` | Compile to HTML for the preview, see [API.md](./API.md) |
+| `POST /api/export` | `app/api/export/route.ts` | EPUB or HTML download (`lib/ebook/epub.ts`, `lib/ebook/html.ts`, `lib/ebook/zip.ts`) |
 
 ### Editor query parameters
 
@@ -69,7 +70,7 @@ Indexes are in `firestore.indexes.json`. Rules are in `firestore.rules` and are 
 
 Using a community template runs one batched write: create the project, create the usage log, and increment `usageCount` by 1. The rules require all three together, so each project counts once and creators cannot change their own counter.
 
-Publishing stores a fixed creator revenue share of 30 percent (`DEFAULT_REVENUE_SHARE` in `lib/revenue.ts`). `publishTemplate` and the rules still accept 0 to 70 percent (`MAX_REVENUE_SHARE`) so older templates stay valid. Payouts are a future implementation: there is no ad network and nothing is paid out. `estimateEarnings` (`usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100`) remains for the backend revenue summary but is not shown in the UI.
+Publishing stores a fixed creator revenue share of 30 percent (`DEFAULT_REVENUE_SHARE` in `lib/revenue.ts`). New templates must use 30; an older template may keep its stored value or move to 30 (`isAllowedRevenueShare`, mirrored in `firestore.rules` and `lib/server/api.ts`). Payouts are a future implementation: there is no ad network and nothing is paid out. `estimateEarnings` (`usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100`) remains for the backend revenue summary but is not shown in the UI.
 
 ## Compile pipeline
 
@@ -111,3 +112,18 @@ Non-creators send a suggestion (title, description, free-text changes, optional 
 ## Tests
 
 `pnpm test` runs vitest tests in `tests/` for the LaTeX reader, document import, suggestion patches, compile validation, templates and the built-in backend. `pnpm test:rules` runs `firestore.rules` on the emulator. `pnpm test:e2e` runs Playwright against a build with the built-in backend (see [SETUP.md](./SETUP.md#tests)).
+
+## Built-in backend data access
+
+`lib/server/api.ts` holds the routes and authorization. It reads and writes only through the `Store` interface in `lib/server/store/types.ts`. Adapters:
+
+| Driver | File | Selected by |
+| --- | --- | --- |
+| SQLite (`node:sqlite`) | `lib/server/store/sqlite.ts`, schema in `lib/server/db.ts` | `CUSTOM_DB_DRIVER=sqlite` (default), `CUSTOM_DB_PATH` |
+| PostgreSQL (`pg`) | `lib/server/store/postgres.ts`, schema in `db/migrations/postgres/*.sql` | `CUSTOM_DB_DRIVER=postgres`, `CUSTOM_DB_URL` |
+
+`tests/store-contract.test.ts` runs the same flows on both (PostgreSQL when `TEST_POSTGRES_URL` is set). A new adapter implements `Store` and passes that suite.
+
+## Export pipeline
+
+`lib/ebook/html.ts` builds the HTML book (preview, HTML download, print to PDF). `lib/ebook/epub.ts` builds the EPUB from the same validated input and `contentToHtml` output, and `lib/ebook/zip.ts` writes the archive (stored `mimetype` first, deflate for the rest, CRC-32 from `node:zlib`).
