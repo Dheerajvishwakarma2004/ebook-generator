@@ -2,7 +2,7 @@ import React from 'react'
 import type { Metadata, Viewport } from 'next'
 import { AuthProvider } from '@/lib/auth-context'
 import { Toaster } from '@/components/ui/sonner'
-import { fontVariables } from './fonts'
+import { COVER_FONTS_HREF, fontVariables } from './fonts'
 
 import './globals.css'
 
@@ -28,6 +28,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={fontVariables}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href={COVER_FONTS_HREF} />
+      </head>
       <body className="min-h-screen font-sans antialiased">
         <a
           href="#main"
