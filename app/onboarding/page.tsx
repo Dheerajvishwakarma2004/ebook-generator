@@ -1,11 +1,92 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { updateUserProfile } from '@/lib/auth'
 import { resolveRedirect } from '@/lib/redirect'
+import { BookOpenText, Check, FileUp, LayoutTemplate, PenLine, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import AppHeader from '@/components/app/app-header'
+import Notice from '@/components/app/notice'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+
+const STEPS = ['Welcome', 'Your focus', 'Profile'] as const
+
+function Shell({ step, children }: { step: number; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col bg-background">
+      <AppHeader variant="minimal" />
+      <main id="main" className="mx-auto w-full max-w-2xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+        <ol aria-label="Onboarding progress" className="mb-8 grid grid-cols-3 gap-2">
+          {STEPS.map((label, i) => (
+            <li key={label} aria-current={i === step ? 'step' : undefined} className="space-y-2">
+              <span className={cn('block h-1.5 rounded-full', i <= step ? 'bg-primary' : 'bg-border')} />
+              <span className={cn('block text-xs font-medium', i === step ? 'text-foreground' : 'text-muted-foreground')}>
+                <span className="sr-only">Step {i + 1} of 3: </span>
+                {label}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <div className="surface-card p-6 sm:p-10">{children}</div>
+      </main>
+    </div>
+  )
+}
+
+function Choice({
+  selected,
+  onSelect,
+  title,
+  badge,
+  children,
+}: {
+  selected: boolean
+  onSelect: () => void
+  title: string
+  badge?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={cn(
+        'flex w-full items-start gap-4 rounded-lg border-2 p-5 text-left transition-colors',
+        selected ? 'border-primary bg-primary-soft/60' : 'border-border bg-card hover:border-foreground/25'
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2',
+          selected ? 'border-primary bg-primary text-primary-foreground' : 'border-input'
+        )}
+      >
+        {selected && <Check className="h-3 w-3" strokeWidth={3} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-base font-semibold text-foreground">{title}</span>
+          {badge}
+        </span>
+        <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{children}</span>
+      </span>
+    </button>
+  )
+}
+
+const ListItem = ({ children, testId }: { children: React.ReactNode; testId?: string }) => (
+  <li className="flex items-start gap-2" data-testid={testId}>
+    <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+    <span>{children}</span>
+  </li>
+)
+
 
 type OnboardingStep = 'guide' | 'role-select' | 'profile'
 
@@ -33,12 +114,13 @@ export default function OnboardingPage() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent mx-auto" />
-          <p className="mt-4 text-sm text-muted-foreground">Loading...</p>
+      <Shell step={0}>
+        <div role="status" aria-label="Loading" className="space-y-4">
+          <Skeleton className="h-8 w-2/3" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-24 w-full" />
         </div>
-      </div>
+      </Shell>
     )
   }
 
@@ -80,321 +162,127 @@ export default function OnboardingPage() {
     }
   }
 
-  // Step 1: Beginner's Guide
   if (step === 'guide') {
+    const features = [
+      { icon: LayoutTemplate, title: 'Start from a template', body: 'Pick a design, then write your chapters and download your book as EPUB, HTML or PDF.' },
+      { icon: PenLine, title: 'Make it yours', body: 'Edit every word and move the cover text and chapter headings in your own copy.' },
+      { icon: Share2, title: 'Share templates', body: 'Publish your own designs for others. Creators get a fixed 30% revenue share perk.', note: 'Payouts: available in a future release' },
+      { icon: FileUp, title: 'Premium import (optional)', body: 'Create templates from a .txt or .md document with rule-based detection. Premium is granted by the site team.' },
+    ]
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="w-full max-w-2xl">
-          <div className="rounded-xl border border-border bg-card p-8">
-            <div className="mb-8 text-center">
-              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-accent/10">
-                <svg className="h-8 w-8 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <h1 className="text-3xl font-bold text-foreground">Welcome to eBook Generator!</h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Let&apos;s walk you through the key features
-              </p>
-            </div>
-
-            <div className="space-y-6">
-              {/* Feature cards */}
-              <div className="space-y-4">
-                {[
-                  {
-                    icon: '📚',
-                    title: 'Create eBooks',
-                    description: 'Pick a template, write your chapters and download your book as EPUB, HTML or PDF'
-                  },
-                  {
-                    icon: '🎨',
-                    title: 'Customize Templates',
-                    description: 'Edit the text and move the cover elements and chapter headings in your own copy'
-                  },
-                  {
-                    icon: '💰',
-                    title: 'Share Templates',
-                    description: 'Publish your templates for others to use. Creators get a fixed 30% revenue share perk. Payouts: available in a future release'
-                  },
-                  {
-                    icon: '🚀',
-                    title: 'Go Premium (Optional)',
-                    description: 'Create templates by importing a .txt or .md document (rule-based, no AI). Premium is not self-service yet'
-                  }
-                ].map((feature, idx) => (
-                  <div key={idx} className="flex gap-4 rounded-lg border border-border/50 bg-background p-4">
-                    <div className="text-2xl flex-shrink-0">{feature.icon}</div>
-                    <div>
-                      <h3 className="font-semibold text-foreground text-sm">{feature.title}</h3>
-                      <p className="mt-1 text-xs text-muted-foreground">{feature.description}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Info box */}
-              <div className="rounded-lg bg-accent/5 border border-accent/20 p-4">
-                <p className="text-xs text-foreground">
-                  <span className="font-semibold">Need help?</span> You can always access guides and tutorials from your dashboard.
-                </p>
-              </div>
-
-              <div className="flex gap-3">
-                <Button
-                  onClick={handleSkipGuide}
-                  variant="outline"
-                  className="flex-1 rounded-lg"
-                >
-                  Skip for now
-                </Button>
-                <Button
-                  onClick={handleSkipGuide}
-                  className="flex-1 rounded-lg bg-accent text-accent-foreground hover:bg-accent/90"
-                >
-                  Continue
-                </Button>
-              </div>
-            </div>
-          </div>
+      <Shell step={0}>
+        <div aria-hidden="true" className="mb-5 flex h-12 w-12 items-center justify-center rounded-lg bg-primary-soft text-primary">
+          <BookOpenText className="h-6 w-6" />
         </div>
-      </div>
+        <h1 className="type-h1">Welcome to eBook Generator</h1>
+        <p className="mt-2 text-base text-muted-foreground">Here is what you can do. It takes a minute to set up.</p>
+        <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+          {features.map((f) => (
+            <li key={f.title} className="rounded-lg border border-border bg-background p-4">
+              <f.icon aria-hidden="true" className="h-5 w-5 text-primary" />
+              <h2 className="mt-3 text-sm font-semibold text-foreground">{f.title}</h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{f.body}</p>
+              {f.note && (
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <Badge variant="soon">Coming soon</Badge> {f.note}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button onClick={handleSkipGuide} variant="ghost">Skip for now</Button>
+          <Button onClick={handleSkipGuide}>Continue</Button>
+        </div>
+      </Shell>
     )
   }
 
-  // Step 2: User Role Selection
   if (step === 'role-select') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="w-full max-w-2xl">
-          <div className="rounded-xl border border-border bg-card p-8">
-            <div className="mb-8">
-              <div className="mb-4 text-center">
-                <h1 className="text-3xl font-bold text-foreground">How do you want to use eBook Generator?</h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Choose your role to get started
-                </p>
-              </div>
-              <div className="h-1 w-full bg-border rounded-full overflow-hidden">
-                <div className="h-full w-1/2 bg-accent transition-all" />
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              {/* Regular User */}
-              <button
-                onClick={() => setUserRole('regular')}
-                className={`rounded-lg border-2 p-6 text-left transition-all ${
-                  userRole === 'regular'
-                    ? 'border-accent bg-accent/5'
-                    : 'border-border hover:border-foreground/20'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="font-bold text-foreground text-lg">Regular User</h3>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      Use templates from the library to create beautiful ebooks. Browse the template library and customize templates for your own use.
-                    </p>
-                    <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-                      <li>✓ Browse and use templates</li>
-                      <li>✓ Create and edit ebooks</li>
-                      <li>✓ Suggest improvements to templates</li>
-                    </ul>
-                  </div>
-                  <div
-                    className={`h-6 w-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
-                      userRole === 'regular'
-                        ? 'border-accent bg-accent'
-                        : 'border-border'
-                    }`}
-                  >
-                    {userRole === 'regular' && (
-                      <div className="h-2 w-2 rounded-full bg-accent-foreground" />
-                    )}
-                  </div>
-                </div>
-              </button>
-
-              {/* Creator */}
-              <button
-                onClick={() => setUserRole('creator')}
-                className={`rounded-lg border-2 p-6 text-left transition-all ${
-                  userRole === 'creator'
-                    ? 'border-accent bg-accent/5'
-                    : 'border-border hover:border-foreground/20'
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="font-bold text-foreground text-lg">Creator</h3>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      Create and publish templates that other users can use. Build a portfolio of published templates.
-                    </p>
-                    <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
-                      <li>✓ Create custom templates</li>
-                      <li>✓ Publish templates to the library</li>
-                      <li>✓ See how often your templates are used</li>
-                      <li>✓ Fixed 30% revenue share perk</li>
-                      <li data-testid="payouts-future">Payouts: available in a future release</li>
-                    </ul>
-                  </div>
-                  <div
-                    className={`h-6 w-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
-                      userRole === 'creator'
-                        ? 'border-accent bg-accent'
-                        : 'border-border'
-                    }`}
-                  >
-                    {userRole === 'creator' && (
-                      <div className="h-2 w-2 rounded-full bg-accent-foreground" />
-                    )}
-                  </div>
-                </div>
-              </button>
-
-              <Button
-                onClick={handleRoleSelect}
-                className="w-full rounded-lg bg-accent px-6 py-3 text-sm font-semibold uppercase tracking-wide text-accent-foreground transition-all hover:bg-accent/90"
-              >
-                Continue
-              </Button>
-            </div>
-          </div>
+      <Shell step={1}>
+        <h1 className="type-h1">How will you use eBook Generator?</h1>
+        <p className="mt-2 text-base text-muted-foreground">This only changes what we show first. You can do both.</p>
+        <div role="group" aria-label="Role" className="mt-8 space-y-3">
+          <Choice selected={userRole === 'regular'} onSelect={() => setUserRole('regular')} title="Author">
+            Write books with templates from the library.
+            <ul className="mt-3 space-y-1.5">
+              <ListItem>Browse and use templates</ListItem>
+              <ListItem>Create and edit ebooks</ListItem>
+              <ListItem>Suggest improvements to templates</ListItem>
+            </ul>
+          </Choice>
+          <Choice selected={userRole === 'creator'} onSelect={() => setUserRole('creator')} title="Creator">
+            Design and publish templates that other writers can use.
+            <ul className="mt-3 space-y-1.5">
+              <ListItem>Create custom templates</ListItem>
+              <ListItem>Publish templates to the library</ListItem>
+              <ListItem>See how often your templates are used</ListItem>
+              <ListItem>Fixed 30% revenue share perk</ListItem>
+            </ul>
+            <span className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <Badge variant="soon">Coming soon</Badge>
+              <span data-testid="payouts-future">Payouts: available in a future release</span>
+            </span>
+          </Choice>
         </div>
-      </div>
+        <div className="mt-8 flex justify-end">
+          <Button onClick={handleRoleSelect} className="w-full sm:w-auto">Continue</Button>
+        </div>
+      </Shell>
     )
   }
 
-  // Step 3: Profile Setup
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-2xl">
-        <div className="rounded-xl border border-border bg-card p-8">
-          <div className="mb-8">
-            <div className="mb-4 text-center">
-              <h1 className="text-3xl font-bold text-foreground">Complete Your Profile</h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Tell us a bit more about yourself
-              </p>
-            </div>
-            <div className="h-1 w-full bg-border rounded-full overflow-hidden">
-              <div className="h-full w-2/3 bg-accent transition-all" />
+    <Shell step={2}>
+      <h1 className="type-h1">Complete your profile</h1>
+      <p className="mt-2 text-base text-muted-foreground">A short bio appears with templates you publish.</p>
+      <div className="mt-8 space-y-6">
+        {error && <Notice tone="error" role="alert">{error}</Notice>}
+
+        {userRole === 'creator' && (
+          <div role="group" aria-labelledby="onb-account-type">
+            <p id="onb-account-type" className="field-label">Account type</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Choice selected={accountType === 'free'} onSelect={() => setAccountType('free')} title="Free Creator">
+                Create and use templates, and publish your own to the library.
+              </Choice>
+              <Choice
+                selected={accountType === 'premium'}
+                onSelect={() => setAccountType('premium')}
+                title="Premium Creator"
+                badge={<Badge variant="soon">Coming soon</Badge>}
+              >
+                Template import from .txt or .md documents. Registers your interest; premium is not active yet.
+              </Choice>
             </div>
           </div>
+        )}
 
-          <div className="space-y-6">
-            {error && (
-              <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive">{error}</div>
-            )}
+        <div>
+          <label htmlFor="onb-1" className="field-label">
+            Bio <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
+          <textarea
+            id="onb-1"
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            maxLength={160}
+            rows={3}
+            aria-describedby="onb-1-count"
+            className="field-control resize-none"
+            placeholder={userRole === 'creator' ? 'Tell us about yourself and your template creations...' : 'Tell us about yourself...'}
+          />
+          <p id="onb-1-count" className="field-hint">{bio.length}/160 characters</p>
+        </div>
 
-            {/* Account Type Selection - Only show for creators */}
-            {userRole === 'creator' && (
-              <div>
-                <label htmlFor="onb-1" className="mb-4 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Account Type
-                </label>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {/* Free Tier */}
-                  <button
-                    onClick={() => setAccountType('free')}
-                    className={`rounded-lg border-2 p-6 text-left transition-all ${
-                      accountType === 'free'
-                        ? 'border-accent bg-accent/5'
-                        : 'border-border hover:border-foreground/20'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <h3 className="font-semibold text-foreground">Free Creator</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Create and use templates, and publish your own to the library
-                        </p>
-                      </div>
-                      <div
-                        className={`h-5 w-5 rounded-full border-2 flex items-center justify-center ${
-                          accountType === 'free'
-                            ? 'border-accent bg-accent'
-                            : 'border-border'
-                        }`}
-                      >
-                        {accountType === 'free' && (
-                          <div className="h-2 w-2 rounded-full bg-accent-foreground" />
-                        )}
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* Premium Tier */}
-                  <button
-                    onClick={() => setAccountType('premium')}
-                    className={`rounded-lg border-2 p-6 text-left transition-all ${
-                      accountType === 'premium'
-                        ? 'border-accent bg-accent/5'
-                        : 'border-border hover:border-foreground/20'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <h3 className="font-semibold text-foreground">Premium Creator (coming soon)</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Template import from .txt or .md documents. Registers your interest; premium is not active yet.
-                        </p>
-                      </div>
-                      <div
-                        className={`h-5 w-5 rounded-full border-2 flex items-center justify-center ${
-                          accountType === 'premium'
-                            ? 'border-accent bg-accent'
-                            : 'border-border'
-                        }`}
-                      >
-                        {accountType === 'premium' && (
-                          <div className="h-2 w-2 rounded-full bg-accent-foreground" />
-                        )}
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Bio */}
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Bio (Optional)
-              </label>
-              <textarea
-                id="onb-1"
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                maxLength={160}
-                className="mt-2 h-24 w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground placeholder-muted-foreground transition-all focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none resize-none"
-                placeholder={userRole === 'creator' ? "Tell us about yourself and your template creations..." : "Tell us about yourself..."}
-              />
-              <p className="mt-1 text-xs text-muted-foreground">
-                {bio.length}/160 characters
-              </p>
-            </div>
-
-            <div className="flex gap-3">
-              <Button
-                onClick={handleBackToRole}
-                variant="outline"
-                className="flex-1 rounded-lg"
-              >
-                Back
-              </Button>
-              <Button
-                onClick={handleComplete}
-                disabled={loading}
-                className="flex-1 rounded-lg bg-accent px-6 py-3 text-sm font-semibold uppercase tracking-wide text-accent-foreground transition-all hover:bg-accent/90 disabled:opacity-50"
-              >
-                {loading ? 'Setting up...' : 'Complete Setup'}
-              </Button>
-            </div>
-          </div>
+        <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:justify-between">
+          <Button onClick={handleBackToRole} variant="ghost">Back</Button>
+          <Button onClick={handleComplete} disabled={loading}>
+            {loading ? 'Setting up...' : 'Complete Setup'}
+          </Button>
         </div>
       </div>
-    </div>
+    </Shell>
   )
 }
