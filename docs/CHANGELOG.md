@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased: UI redesign (`feature/ui-redesign`)
+
+Design
+- New light "paper and ink" design system: colour, type, radius and shadow tokens in `app/globals.css` and `tailwind.config.ts`, Source Serif 4 headings with Geist for the interface, button and badge variants including a "Coming soon" badge. The old palette was dark-only and pages hard-coded dark-theme colours. See docs/ARCHITECTURE.md#design-system.
+- Shared header with a mobile sheet menu and an account menu, footer, page header, empty states, notices, skeleton loaders and an in-app confirmation dialog replace per-page markup and `window.confirm`.
+- Template covers are drawn in each template's own fonts, accent and cover style (`components/book-cover.tsx`) on the home page, library, dashboard and builder.
+
+Pages
+- Landing page: hero, how it works, template showcase, features, export formats, creator section and a final call to action. Category chips wrap (a select on phones) instead of scrolling sideways. Template cards are links, not buttons.
+- Library: sticky search and filter bar, result count, card grid with creator and usage, empty state with "Clear filters", skeletons while community templates load.
+- Template detail: real preview with Cover/Contents/Chapter 1 switch, details list, labelled suggestion form with optional changes in a collapsible section.
+- Sign in, sign up and onboarding: brand panel, visible labels, three-step progress, selectable role cards with `aria-pressed`.
+- Dashboard: overview (books, chapters, words, published templates), cover thumbnails, clearer actions, empty states, payouts card with a disabled "Withdraw earnings".
+- Editor: chapter outline on wide screens, one tab row (Content, Layout, Preview) on phones and tablets, export menu (EPUB, HTML, PDF), save status in the header, preview scaled to fit phones, "No preview yet" state, downloads confirmed with a toast.
+- Template builder: source cards, stepper with completed state, visual cover-style picker, font samples, round colour swatches, live cover preview. Template management shows the real preview and coloured suggestion statuses.
+- Branded 404 page and a route error boundary.
+
+Tests
+- New `tests/e2e/layout.spec.ts`: mobile menu and account menu navigation, links on template cards, no sideways scrolling, no overflow and 44 px touch targets on every page at 375/768/1280, axe (WCAG 2.1 AA) on every page. `@axe-core/playwright` added as a dev dependency.
+- Existing e2e tests follow the new structure: in-app dialogs instead of native ones, the export menu, the "Add chapter" button, link cards, sign-out from the header menu.
+
+## Unreleased: functional audit (`feature/functional-audit`)
+
+Product
+- Real export: EPUB 3 download (passes epubcheck 5.1.0), print-ready HTML download, and PDF through the print dialog. Before, the only output was the HTML preview and its print, which clipped every page at 9 in so long chapters were cut off in the PDF.
+- Editor: move chapters up and down, confirmation before deleting a chapter with text, `## ` headings and `**bold**`/`*italic*`, word count. Autosave now saves the project (it only wrote a draft for new books) every 30 s and when the tab is hidden, shows "Saved at", and warns before leaving with unsaved changes.
+- Dashboard: rename and duplicate projects; load errors are shown; creator stats with a disabled "Withdraw earnings" control.
+- Payouts: "Payouts: available in a future release" on the dashboard, the template publish sidebar and onboarding; the 30% share is a one-line perk.
+- Library search matches the creator name.
+- Template builder: LaTeX "Back" and switching to LaTeX on the design step no longer show an empty page.
+- Copy: no AI claims, no "Powered by LaTeX".
+
+Backend and security
+- Data-access interface (`lib/server/store`) with SQLite and PostgreSQL adapters (`CUSTOM_DB_DRIVER`, `CUSTOM_DB_URL`, migration in `db/migrations/postgres`). Recommendation: PostgreSQL for production (docs/BACKEND_DECISION.md).
+- Security audit with attack-style tests (`tests/security-audit.test.ts`): stronger async scrypt with rehash, streaming body caps, 415 for non-JSON writes, deep validation of stored books, per-user quotas, server-set `creatorName`, fixed revenue share, unique-user usage counting, `CUSTOM_DB_PATH` validation, rate limits and size caps on the book routes, sandboxed preview iframe, security headers (CSP, frame-ancestors, nosniff, Referrer-Policy).
+- Firebase: rules updated to match (fixed share, unique-user usage at `usage/{uid}`, bounded suggestions), rules tests cover every client query (28), index test, emulator port mismatch fixed (8080 vs 8181), auth emulator added, unused Storage SDK removed, `pnpm check:firebase`.
+
+Docs
+- New docs/PRD.md and docs/FEATURE_LIST.md (replaces docs/FEATURES.md), docs/internal/SECURITY_AUDIT.md; SECURITY, FIREBASE_SETUP (exact checklist), BACKEND_DECISION, API, SETUP, ARCHITECTURE, README updated.
+
 ## Unreleased: switchable backend fixes
 
 - The backend is now selected only by `NEXT_PUBLIC_BACKEND` (build time). The navigation switch and the `ebook.backend` localStorage override were removed, and `/api/backend/*` returns a generic 404 unless the backend is `custom`. `.env.local.example` was regrouped.
@@ -85,4 +125,4 @@
 - `FIREBASE_SETUP.md` became `docs/SETUP.md`, rewritten. `BACKEND_SETUP_COMPLETE.md` and `FIREBASE_IMPLEMENTATION.md` moved to `docs/internal/` and corrected.
 
 ### Not done
-See the dropped list in [FEATURES.md](./FEATURES.md#dropped-or-limited-with-reasons).
+See the dropped list in [FEATURE_LIST.md](./FEATURE_LIST.md#future-and-dropped).

@@ -15,7 +15,8 @@ Next.js (App Router) front end, Firebase Auth and Firestore for accounts and dat
 | `/editor` | `app/editor/page.tsx` | Chapter editor, live preview, layout editor, compile and print |
 | `/template-builder` | `app/template-builder/page.tsx` | Create a template: visual builder, LaTeX source, or premium document import |
 | `/template/[id]/edit` | `app/template/[id]/edit/page.tsx` | Creator only: publish, unpublish, delete, set revenue share, review suggestions. Non-creators are redirected to `/library/[id]` |
-| `POST /api/compile-ebook` | `app/api/compile-ebook/route.ts` | Compile to HTML, see [API.md](./API.md) |
+| `POST /api/compile-ebook` | `app/api/compile-ebook/route.ts` | Compile to HTML for the preview, see [API.md](./API.md) |
+| `POST /api/export` | `app/api/export/route.ts` | EPUB or HTML download (`lib/ebook/epub.ts`, `lib/ebook/html.ts`, `lib/ebook/zip.ts`) |
 
 ### Editor query parameters
 
@@ -69,7 +70,7 @@ Indexes are in `firestore.indexes.json`. Rules are in `firestore.rules` and are 
 
 Using a community template runs one batched write: create the project, create the usage log, and increment `usageCount` by 1. The rules require all three together, so each project counts once and creators cannot change their own counter.
 
-Publishing stores a fixed creator revenue share of 30 percent (`DEFAULT_REVENUE_SHARE` in `lib/revenue.ts`). `publishTemplate` and the rules still accept 0 to 70 percent (`MAX_REVENUE_SHARE`) so older templates stay valid. Payouts are a future implementation: there is no ad network and nothing is paid out. `estimateEarnings` (`usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100`) remains for the backend revenue summary but is not shown in the UI.
+Publishing stores a fixed creator revenue share of 30 percent (`DEFAULT_REVENUE_SHARE` in `lib/revenue.ts`). New templates must use 30; an older template may keep its stored value or move to 30 (`isAllowedRevenueShare`, mirrored in `firestore.rules` and `lib/server/api.ts`). Payouts are a future implementation: there is no ad network and nothing is paid out. `estimateEarnings` (`usageCount x AD_REVENUE_PER_USE_USD x revenuePercentage / 100`) remains for the backend revenue summary but is not shown in the UI.
 
 ## Compile pipeline
 
@@ -111,3 +112,50 @@ Non-creators send a suggestion (title, description, free-text changes, optional 
 ## Tests
 
 `pnpm test` runs vitest tests in `tests/` for the LaTeX reader, document import, suggestion patches, compile validation, templates and the built-in backend. `pnpm test:rules` runs `firestore.rules` on the emulator. `pnpm test:e2e` runs Playwright against a build with the built-in backend (see [SETUP.md](./SETUP.md#tests)).
+
+## Built-in backend data access
+
+`lib/server/api.ts` holds the routes and authorization. It reads and writes only through the `Store` interface in `lib/server/store/types.ts`. Adapters:
+
+| Driver | File | Selected by |
+| --- | --- | --- |
+| SQLite (`node:sqlite`) | `lib/server/store/sqlite.ts`, schema in `lib/server/db.ts` | `CUSTOM_DB_DRIVER=sqlite` (default), `CUSTOM_DB_PATH` |
+| PostgreSQL (`pg`) | `lib/server/store/postgres.ts`, schema in `db/migrations/postgres/*.sql` | `CUSTOM_DB_DRIVER=postgres`, `CUSTOM_DB_URL` |
+
+`tests/store-contract.test.ts` runs the same flows on both (PostgreSQL when `TEST_POSTGRES_URL` is set). A new adapter implements `Store` and passes that suite.
+
+## Export pipeline
+
+`lib/ebook/html.ts` builds the HTML book (preview, HTML download, print to PDF). `lib/ebook/epub.ts` builds the EPUB from the same validated input and `contentToHtml` output, and `lib/ebook/zip.ts` writes the archive (stored `mimetype` first, deflate for the rest, CRC-32 from `node:zlib`).
+
+## Design system
+
+One light "paper and ink" theme suited to a writing product: warm off-white paper, near-black ink text, an ink-blue primary and a terracotta highlight used only for decoration. There is no dark mode: `next-themes` is installed but not mounted, and the Toaster is fixed to `theme="light"`. Supporting a second theme would double the visual QA for no user request; the tokens are CSS variables, so a `.dark` block can be added later.
+
+| Layer | Where | Notes |
+| --- | --- | --- |
+| Colour tokens | `app/globals.css` `:root` | HSL channels for shadcn names (`--background`, `--primary`, `--muted-foreground`, ...) plus `--primary-soft`, `--highlight`, `--surface-sunken`, `--canvas` (behind book previews) and `--success`/`--warning`/`--destructive` with `-soft` backgrounds. Contrast: body text 16:1, muted text >= 5.5:1, status text on soft backgrounds >= 4.8:1 |
+| Shadows, radius | `app/globals.css`, `tailwind.config.ts` | `--shadow-xs..lg`, `--shadow-book` (`shadow-book`), `--radius` 10 px |
+| Type | `app/fonts.ts`, `globals.css` `@layer components` | Geist (UI sans) and Source Serif 4 (headings, `font-serif`) through `next/font`. Scale classes: `type-display`, `type-h1`, `type-h2`, `type-h3`, `type-lead`, `type-eyebrow` |
+| Template fonts | `app/fonts.ts` `COVER_FONTS_HREF`, `lib/cover-fonts.ts` | The eight families the compiled book uses, loaded as a Google Fonts stylesheet so cover previews use the real typefaces. Not `next/font`: fetching them at build time was flaky |
+| Form controls | `.field-label`, `.field-control`, `.field-hint` | 44 px tall on phones; native `<select>` gets the same look |
+| Links | `.link-quiet`, `.link-primary` | `.link-quiet` has a 44 px hit area on phones |
+| Buttons | `components/ui/button.tsx` | Variants `default`, `outline`, `secondary`, `soft`, `ghost`, `ghost-danger`, `destructive`, `link`; sizes are 44 px tall below `sm` |
+| Badges | `components/ui/badge.tsx` | `info`, `success`, `warning`, `destructive`, `outline`, `secondary` and `soon` (dashed "Coming soon", used for payouts and premium) |
+
+Shared components in `components/app/`:
+
+| Component | Purpose |
+| --- | --- |
+| `app-header.tsx` | Sticky header: logo, main navigation (md and up), account dropdown, and a right-hand sheet menu with `aria-label="Open menu"` below md. `variant="minimal"` for auth and onboarding |
+| `app-footer.tsx`, `logo.tsx` | Footer and wordmark |
+| `page-header.tsx` | Eyebrow, serif h1, description and actions |
+| `empty-state.tsx`, `notice.tsx` | Empty states and inline banners (`role="alert"` for errors, `status` for confirmations) |
+| `skeletons.tsx` | Page and card-grid loading placeholders |
+| `confirm-dialog.tsx` | `useConfirm()`: in-app replacement for `window.confirm` (Radix AlertDialog) |
+| `auth-shell.tsx` | Sign-in and sign-up layout |
+| `../book-cover.tsx` | HTML/CSS front cover in the template's fonts, accent and cover style (mirrors `lib/ebook/html.ts`); used for cards, thumbnails and the builder preview |
+
+`components/ui/*` is shadcn output. The redesign edited `button.tsx` and `badge.tsx` (variants above) and the overlay colour in `sheet.tsx` and `alert-dialog.tsx`; regenerate with care.
+
+Layout rules: content width `max-w-content` (72 rem); no element scrolls sideways at 375/768/1280 (filter chips become a `<select>` on phones); every control outside running text is at least 44 x 44 px on phones. `tests/e2e/layout.spec.ts` checks overflow, touch targets and axe (WCAG 2.1 AA, serious and critical) on every page.

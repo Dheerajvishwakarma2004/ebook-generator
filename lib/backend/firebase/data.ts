@@ -153,45 +153,59 @@ export async function getUserRevenueSummary(userId: string): Promise<RevenueSumm
 // ===== USER PROJECT OPERATIONS =====
 
 // Create new user project (from a built-in or user-published template).
-// For user-published templates owned by someone else, the project, the usage log
-// and the usageCount increment are written in ONE batch, which is what the
-// security rules require (see firestore.rules, templates/{id} update + usage create).
+// For a user-published template owned by someone else, the first project a user starts
+// from it also writes the usage log templates/{id}/usage/{uid} and the usageCount +1 in
+// ONE batch, which is what the security rules require (firestore.rules, templates/{id}
+// update + usage create). Later projects by the same user do not count again.
 export async function createUserProject(
   userId: string,
   templateId: string,
   projectData: Omit<UserProject, 'id' | 'userId' | 'templateId' | 'createdAt' | 'updatedAt'>
 ) {
-  try {
-    const now = Date.now()
-    const projectRef = doc(collection(db, 'userProjects'))
-    const batch = writeBatch(db)
-    batch.set(projectRef, {
-      ...projectData,
-      userId,
-      templateId,
-      createdAt: now,
-      updatedAt: now,
-    })
+  const now = Date.now()
+  const projectRef = doc(collection(db, 'userProjects'))
+  const project = { ...projectData, userId, templateId, createdAt: now, updatedAt: now }
 
-    if (projectData.templateSource === 'user') {
-      const template = await getTemplate(templateId)
-      if (template && template.isPublished && template.creatorId !== userId) {
-        const usageRef = doc(db, 'templates', templateId, 'usage', `${userId}_${projectRef.id}`)
-        batch.set(usageRef, {
-          templateId,
-          userId,
-          creatorId: template.creatorId,
-          ebookTitle: projectData.title,
-          usedAt: now,
-        } satisfies Omit<TemplateUsage, 'id'>)
-        batch.update(doc(db, 'templates', templateId), {
-          usageCount: increment(1),
-          lastUsageProjectId: projectRef.id,
-        })
+  let usage: { template: Template; ref: ReturnType<typeof doc> } | null = null
+  if (projectData.templateSource === 'user') {
+    const template = await getTemplate(templateId)
+    if (template && template.isPublished && template.creatorId !== userId) {
+      const ref = doc(db, 'templates', templateId, 'usage', userId)
+      let counted = false
+      try {
+        counted = (await getDoc(ref)).exists()
+      } catch {
+        counted = false // rules not deployed yet: try to count, fall back below
       }
+      if (!counted) usage = { template, ref }
     }
+  }
 
+  const commit = async (withUsage: boolean) => {
+    const batch = writeBatch(db)
+    batch.set(projectRef, project)
+    if (withUsage && usage) {
+      batch.set(usage.ref, {
+        templateId,
+        userId,
+        creatorId: usage.template.creatorId,
+        projectId: projectRef.id,
+        ebookTitle: projectData.title,
+        usedAt: now,
+      } satisfies Omit<TemplateUsage, 'id'>)
+      batch.update(doc(db, 'templates', templateId), { usageCount: increment(1) })
+    }
     await batch.commit()
+  }
+
+  try {
+    try {
+      await commit(true)
+    } catch (error) {
+      // Another tab may have logged this user's usage first; save the project on its own
+      if (!usage) throw error
+      await commit(false)
+    }
     return projectRef.id
   } catch (error) {
     console.error('Create user project error:', error)

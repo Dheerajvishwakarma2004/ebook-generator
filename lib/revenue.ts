@@ -24,4 +24,17 @@ export const MAX_REVENUE_SHARE = 70
 export const DEFAULT_REVENUE_SHARE = 30
 
 /** Short, low-key copy for the fixed revenue share perk. */
-export const REVENUE_PERK_NOTE = `Creator perk: a fixed ${DEFAULT_REVENUE_SHARE}% revenue share. Payouts are a future feature, nothing is paid out today.`
+export const REVENUE_PERK_NOTE = `Creator perk: a fixed ${DEFAULT_REVENUE_SHARE}% revenue share.`
+
+/** Shown wherever payouts, earnings or withdrawals would appear. Payouts do not exist yet. */
+export const PAYOUTS_FUTURE_MESSAGE = 'Payouts: available in a future release'
+
+/**
+ * New templates always get the fixed share. Older templates may hold another value in
+ * 0..MAX_REVENUE_SHARE; an update may keep that value or move it to the fixed share.
+ * Mirrored in firestore.rules and lib/server/api.ts.
+ */
+export function isAllowedRevenueShare(next: unknown, current?: unknown): boolean {
+  if (typeof next !== 'number' || !Number.isFinite(next)) return false
+  return next === DEFAULT_REVENUE_SHARE || (current !== undefined && next === current)
+}

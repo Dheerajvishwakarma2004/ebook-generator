@@ -64,20 +64,22 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
   }
 
   const chapter = positions['chapter-title'] ?? {}
-  const inputClass =
-    'w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20'
+  const inputClass = 'field-control mt-1 px-2.5 tabular-nums'
 
   return (
-    <div className="space-y-6">
-      <p className="text-xs text-muted-foreground">
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div>
+        <h2 className="font-serif text-2xl font-semibold text-foreground">Layout</h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
         These settings apply to your copy only. Drag an element on the cover, use the arrow keys when it is
         focused (hold Shift for bigger steps), or type exact values.
-      </p>
+        </p>
+      </div>
 
-      <div className="grid gap-6 sm:grid-cols-[180px_1fr]">
+      <div className="grid gap-6 md:grid-cols-[220px_1fr]">
         <div
           ref={canvasRef}
-          className="relative mx-auto w-[180px] touch-none select-none overflow-hidden rounded border border-border bg-white shadow-inner"
+          className="relative mx-auto w-[220px] touch-none select-none overflow-hidden rounded-sm bg-white shadow-book md:sticky md:top-4"
           style={{ aspectRatio: '2 / 3' }}
           aria-label="Cover layout canvas"
         >
@@ -101,8 +103,8 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
                 onPointerUp={() => setDragging(null)}
                 onPointerCancel={() => setDragging(null)}
                 onKeyDown={handleKeyDown(key)}
-                className={`absolute max-w-[80%] -translate-x-1/2 -translate-y-1/2 cursor-grab truncate rounded border px-1.5 py-0.5 text-center text-[10px] leading-tight text-black focus:outline-none focus:ring-2 focus:ring-accent ${
-                  dragging === key ? 'cursor-grabbing border-accent bg-accent/20' : 'border-dashed border-gray-400 bg-gray-50'
+                className={`absolute max-w-[80%] -translate-x-1/2 -translate-y-1/2 cursor-grab truncate rounded border px-2 py-1 text-center text-xs leading-tight text-[#1a1a1a] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  dragging === key ? 'cursor-grabbing border-primary bg-primary-soft' : 'border-dashed border-[#9aa0aa] bg-[#f7f7f5] hover:border-primary'
                 }`}
                 style={{ left: `${x}%`, top: `${y}%` }}
               >
@@ -117,12 +119,12 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
             const p = positions[key] ?? {}
             const { x, y } = current(key)
             return (
-              <fieldset key={key} className="rounded-lg border border-border p-3">
-                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <fieldset key={key} className="rounded-lg border border-border bg-card p-4 shadow-xs">
+                <legend className="px-1 text-sm font-semibold text-foreground">
                   Cover {LABELS[key].toLowerCase()}
                 </legend>
                 <div className="grid grid-cols-3 gap-2">
-                  <label className="text-xs text-muted-foreground">
+                  <label className="text-xs font-medium text-muted-foreground">
                     Across %
                     <input
                       type="number"
@@ -133,7 +135,7 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
                       className={inputClass}
                     />
                   </label>
-                  <label className="text-xs text-muted-foreground">
+                  <label className="text-xs font-medium text-muted-foreground">
                     Down %
                     <input
                       type="number"
@@ -144,7 +146,7 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
                       className={inputClass}
                     />
                   </label>
-                  <label className="text-xs text-muted-foreground">
+                  <label className="text-xs font-medium text-muted-foreground">
                     Size pt
                     <input
                       type="number"
@@ -159,8 +161,9 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
                     />
                   </label>
                 </div>
-                <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                <label className="mt-3 flex min-h-11 items-center gap-2.5 text-sm text-foreground sm:min-h-9">
                   <input
+                    className="h-4 w-4 accent-[hsl(var(--primary))]"
                     type="checkbox"
                     checked={!!p.hidden}
                     onChange={(e) => update(key, { hidden: e.target.checked })}
@@ -171,12 +174,12 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
             )
           })}
 
-          <fieldset className="rounded-lg border border-border p-3">
-            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <fieldset className="rounded-lg border border-border bg-card p-4 shadow-xs">
+            <legend className="px-1 text-sm font-semibold text-foreground">
               Chapter headings
             </legend>
             <div className="grid grid-cols-3 gap-2">
-              <label className="text-xs text-muted-foreground">
+              <label className="text-xs font-medium text-muted-foreground">
                 Alignment
                 <select
                   value={chapter.align ?? ''}
@@ -189,7 +192,7 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
                   <option value="right">Right</option>
                 </select>
               </label>
-              <label className="text-xs text-muted-foreground">
+              <label className="text-xs font-medium text-muted-foreground">
                 Offset down %
                 <input
                   type="number"
@@ -203,7 +206,7 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
                   className={inputClass}
                 />
               </label>
-              <label className="text-xs text-muted-foreground">
+              <label className="text-xs font-medium text-muted-foreground">
                 Size pt
                 <input
                   type="number"
@@ -223,7 +226,7 @@ export default function LayoutEditor({ positions, onChange, text }: LayoutEditor
           <button
             type="button"
             onClick={() => onChange({})}
-            className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            className="link-quiet underline-offset-2 hover:underline"
           >
             Reset layout to template defaults
           </button>

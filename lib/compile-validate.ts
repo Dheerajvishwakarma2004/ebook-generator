@@ -93,7 +93,7 @@ function str(v: unknown, field: string, max: number, required: boolean): string 
   return v
 }
 
-function parseStyle(v: unknown): CustomStyle | { error: string } {
+export function parseStyle(v: unknown): CustomStyle | { error: string } {
   if (!isObject(v) || !isObject(v.fonts)) return { error: 'style must include fonts' }
   const { heading, body } = v.fonts
   if (typeof heading !== 'string' || !FONT_RE.test(heading)) return { error: 'style.fonts.heading is invalid' }
@@ -111,7 +111,7 @@ function parseStyle(v: unknown): CustomStyle | { error: string } {
   }
 }
 
-function parsePositions(v: unknown): Positions | { error: string } {
+export function parsePositions(v: unknown): Positions | { error: string } {
   if (!isObject(v)) return { error: 'positions must be an object' }
   const out: Positions = {}
   for (const key of Object.keys(v)) {
@@ -198,4 +198,39 @@ export function validateCompileRequest(input: unknown): ValidationResult {
     ok: true,
     data: { title, author, subtitle, templateId: templateId || undefined, style, positions, chapters },
   }
+}
+
+export interface ChapterInput {
+  id: string
+  title: string
+  content: string
+}
+
+/**
+ * Validates a stored book body (project, draft or template sample content) with the same
+ * limits the compile API enforces, so anything that can be saved can also be exported.
+ * Unknown chapter keys are dropped (the returned chapters hold only id, title, content).
+ */
+export function validateBookContent(
+  v: unknown,
+  opts: { requireChapters?: boolean } = {}
+): { ok: true; chapters: ChapterInput[] } | { ok: false; error: string } {
+  if (!Array.isArray(v)) return { ok: false, error: 'chapters must be an array' }
+  if (opts.requireChapters && v.length === 0) return { ok: false, error: 'at least one chapter is required' }
+  if (v.length > LIMITS.chapters) return { ok: false, error: `at most ${LIMITS.chapters} chapters are allowed` }
+  let total = 0
+  const chapters: ChapterInput[] = []
+  for (let i = 0; i < v.length; i++) {
+    const ch: unknown = v[i]
+    if (!isObject(ch)) return { ok: false, error: `chapters[${i}] must be an object` }
+    if (ch.id !== undefined && (typeof ch.id !== 'string' || ch.id.length > 64)) return { ok: false, error: `chapters[${i}].id is invalid` }
+    const title = str(ch.title, `chapters[${i}].title`, LIMITS.chapterTitle, false)
+    if (typeof title !== 'string') return { ok: false, error: title.error }
+    const content = str(ch.content, `chapters[${i}].content`, LIMITS.chapterContent, false)
+    if (typeof content !== 'string') return { ok: false, error: content.error }
+    total += content.length
+    if (total > LIMITS.totalContent) return { ok: false, error: 'total content is too large' }
+    chapters.push({ id: typeof ch.id === 'string' ? ch.id : String(i + 1), title, content })
+  }
+  return { ok: true, chapters }
 }

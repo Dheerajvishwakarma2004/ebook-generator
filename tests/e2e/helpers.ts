@@ -2,7 +2,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const SHOT_DIR = path.join(process.cwd(), '.agents/tasks/task-switchable-backend/screenshots')
+const SHOT_DIR = path.join(process.cwd(), '.agents/screenshots')
 
 /** Collect console errors and uncaught page errors; call assertClean() at the end of the test. */
 export function watchErrors(page: Page) {
@@ -15,11 +15,26 @@ export function watchErrors(page: Page) {
     errors.push(`console: ${m.text()} @ ${m.location().url}:${m.location().lineNumber}`)
   })
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+  // Every failed request (4xx/5xx) is recorded; tests that expect one remove it with allow()
+  const failures: string[] = []
+  page.on('response', (r) => {
+    if (r.status() >= 400) failures.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`)
+  })
   return {
     errors,
+    failures,
+    /** Drop expected failures matching the pattern (e.g. /401 POST \/api\/backend\/auth\/login/). */
+    allow(pattern: RegExp) {
+      for (let i = failures.length - 1; i >= 0; i--) if (pattern.test(failures[i])) failures.splice(i, 1)
+      for (let i = errors.length - 1; i >= 0; i--) if (/status of 4\d\d/.test(errors[i])) errors.splice(i, 1)
+    },
+    async assertNoFailedRequests() {
+      expect(failures, 'failed network requests').toEqual([])
+    },
     async assertClean() {
       await assertNoOverflow(page)
       expect(errors, 'console errors / page errors').toEqual([])
+      expect(failures, 'failed network requests').toEqual([])
     },
   }
 }
@@ -65,9 +80,42 @@ export async function signUpAndOnboard(page: Page, user: TestUser) {
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
 }
 
-export async function logOutFromDashboard(page: Page) {
-  await page.getByRole('button', { name: 'Sign out' }).click()
+/** Sign out from the site header: the account menu on wide screens, the mobile menu below md. */
+export async function signOutFromHeader(page: Page) {
+  const account = page.getByRole('button', { name: 'Account menu' })
+  const mobileMenu = page.getByRole('button', { name: 'Open menu' })
+  // The header shows a placeholder until the session is known
+  await expect(account.or(mobileMenu)).toBeVisible()
+  if (await account.isVisible()) {
+    await account.click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  } else {
+    await mobileMenu.click()
+    await page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Sign out' }).click()
+  }
   await page.waitForURL((u) => u.pathname === '/')
+}
+
+export const logOutFromDashboard = signOutFromHeader
+
+/** Answer the in-app confirmation dialog (components/app/confirm-dialog.tsx). */
+export async function answerConfirm(page: Page, button: string | RegExp) {
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: button }).click()
+  await expect(dialog).toBeHidden()
+}
+
+/** Open the editor's Export menu (the visible one: header on desktop, bottom bar on mobile). */
+export async function openExportMenu(page: Page) {
+  await page.getByRole('button', { name: /^Export/ }).filter({ visible: true }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+}
+
+/** Pick an Export menu item, e.g. "Download EPUB". */
+export async function exportItem(page: Page, name: string) {
+  await openExportMenu(page)
+  await page.getByRole('menuitem', { name }).click()
 }
 
 export async function logIn(page: Page, user: TestUser) {

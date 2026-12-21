@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState } from 'react'
 import type { EBookTemplate } from '@/lib/templates'
 import { isValidColor, isValidFont } from '@/lib/compile-validate'
 
@@ -109,13 +109,13 @@ function buildPageHtml(tpl: EBookTemplate, pageIndex: number): string {
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Inter:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Merriweather:wght@400;700&family=Lora:wght@400;700&family=Nunito:wght@400;700&family=Cormorant+Garamond:wght@400;700&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet"/>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-html{font-size:5.5pt}
-body{font-family:${s.body};color:#1a1a1a;background:#e0e0e0;line-height:1.65;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:0}
-.pg{width:3in;height:4.5in;background:#fff;margin:0;padding:0.42in 0.38in 0.35in;box-shadow:0 1px 6px rgba(0,0,0,.12);position:relative;overflow:hidden}
+html{font-size:9.5pt}
+body{font-family:${s.body};color:#1a1a1a;background:#fff;line-height:1.65;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;margin:0;padding:0}
+.pg{width:100vw;height:100vh;background:#fff;margin:0;padding:0.42in 0.38in 0.35in;position:relative;overflow:hidden}
 
 /* Cover shared */
 .cover{padding:0}
-.ci{width:100%;height:4.5in;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0.5in 0.38in}
+.ci{width:100%;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0.5in 0.38in}
 .ci h1{font-family:${s.heading};font-size:1.1rem;font-weight:700;line-height:1.2;color:#0a0a0a;margin-bottom:0.2rem;letter-spacing:-0.02em}
 .ci .sub{font-size:0.55rem;color:#555;font-style:italic;margin-bottom:0.7rem}
 .ci .auth{font-size:0.5rem;font-weight:600;color:#333;letter-spacing:0.04em}
@@ -167,84 +167,38 @@ interface TemplatePreviewProps {
   template: EBookTemplate
 }
 
+const PAGES = ['Cover', 'Contents', 'Chapter 1'] as const
+
+/** Three sample pages (cover, contents, first chapter) rendered in a sandboxed frame. */
 export default function TemplatePreview({ template }: TemplatePreviewProps) {
   const [currentPage, setCurrentPage] = useState(0)
-  const totalPages = 3
-
   const html = useMemo(() => buildPageHtml(template, currentPage), [template, currentPage])
 
-  // Auto-play carousel every 3 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentPage((p) => (p + 1) % totalPages)
-    }, 3000)
-    return () => clearInterval(interval)
-  }, [totalPages])
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') {
-        setCurrentPage((p) => Math.max(0, p - 1))
-      } else if (e.key === 'ArrowRight') {
-        setCurrentPage((p) => Math.min(totalPages - 1, p + 1))
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
-
-  const handlePrev = () => setCurrentPage((p) => Math.max(0, p - 1))
-  const handleNext = () => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))
-
-  const pageLabels = ['Cover', 'Contents', 'Chapter 1']
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <div className="text-xs font-semibold text-foreground">{template.name}</div>
-        <div className="text-[10px] text-muted-foreground">
-          {currentPage + 1} / {totalPages}
-        </div>
-      </div>
-
-      <div className="relative overflow-hidden rounded border border-border bg-[#e0e0e0]">
+    <div className="flex flex-col items-center gap-4">
+      <div className="w-full overflow-hidden rounded-lg bg-canvas px-4 py-6 sm:py-8">
         <iframe
           srcDoc={html}
           sandbox=""
-          className="pointer-events-none mx-auto block h-[300px] w-[200px]"
+          className="pointer-events-none mx-auto block h-[432px] w-[288px] max-w-full rounded-sm shadow-book"
           title={`${template.name} page ${currentPage + 1}`}
         />
       </div>
-
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] text-muted-foreground">{pageLabels[currentPage]}</span>
-
-        <div className="flex items-center gap-1">
+      <div role="group" aria-label="Preview page" className="inline-flex rounded-lg border border-border bg-card p-1 shadow-xs">
+        {PAGES.map((label, i) => (
           <button
-            onClick={handlePrev}
-            disabled={currentPage === 0}
-            className="rounded bg-foreground/10 p-1 transition-colors disabled:opacity-30 hover:bg-foreground/20"
-            title="Previous page (←)"
+            key={label}
+            type="button"
+            aria-pressed={currentPage === i}
+            onClick={() => setCurrentPage(i)}
+            className={`inline-flex h-11 items-center rounded-md px-3.5 text-sm font-medium transition-colors sm:h-9 ${
+              currentPage === i ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            }`}
           >
-            <svg className="h-3 w-3 text-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
+            {label}
           </button>
-
-          <button
-            onClick={handleNext}
-            disabled={currentPage === totalPages - 1}
-            className="rounded bg-foreground/10 p-1 transition-colors disabled:opacity-30 hover:bg-foreground/20"
-            title="Next page (→)"
-          >
-            <svg className="h-3 w-3 text-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
-        </div>
+        ))}
       </div>
     </div>
   )
 }
-

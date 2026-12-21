@@ -15,7 +15,8 @@ test('library: search, category filter, empty state and template preview', async
   const w = watchErrors(page)
   await page.goto('/library')
   await expect(page.getByRole('heading', { name: 'Template library' })).toBeVisible()
-  const cards = page.locator('main .grid > div')
+  // Template cards are links to the detail page (they used to be buttons)
+  const cards = page.getByTestId('template-card')
   const total = await cards.count()
   expect(total).toBeGreaterThan(1)
 
@@ -35,7 +36,8 @@ test('library: search, category filter, empty state and template preview', async
   await page.getByLabel('Sort by').selectOption('name')
   await shot(page, info, 'library')
 
-  await cards.first().locator('button').first().click()
+  await expect(cards.first()).toHaveAttribute('href', /^\/library\/.+/)
+  await cards.first().click()
   await page.waitForURL(/\/library\/.+/)
   await expect(page.locator('h1')).toBeVisible()
   await expect(page.getByText('Built-in').first()).toBeVisible()

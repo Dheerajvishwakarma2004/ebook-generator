@@ -1,6 +1,7 @@
 // Request handler for the custom backend (mounted at /api/backend/**).
-// Server only. Authorization replicates firestore.rules; the table below maps each
-// rule to the route that enforces it (kept for docs/SECURITY.md).
+// Server only. Storage goes through the Store interface (lib/server/store), so the same
+// handlers run on SQLite or PostgreSQL. Authorization replicates firestore.rules; the
+// table below maps each rule to the route that enforces it (kept for docs/SECURITY.md).
 //
 // | firestore.rules                                   | Route                                   | Enforcement |
 // |---------------------------------------------------|-----------------------------------------|-------------|
@@ -12,22 +13,23 @@
 // | userProjects read/update/delete: owner            | GET/PATCH/DELETE projects/:id           | owner only, else 404; userId immutable |
 // | userProjects create: userId == auth.uid           | POST projects                           | userId taken from session |
 // | templates read: published or creator              | GET templates, GET templates/:id        | signed in; unpublished only for creator |
-// | templates create: creator, unpublished, 0 usage,  | POST templates                          | validateTemplate(): share cap, fonts/color |
-// |   share 0..70, validStyle, ai needs premium       |                                         | regex, source 'ai' needs premium |
+// | templates create: creator, unpublished, 0 usage,  | POST templates                          | validateTemplate(): share fixed at 30, |
+// |   fixed share, validStyle, ai needs premium       |                                         | fonts/color regex, 'ai' needs premium |
 // | templates update (creator): immutable creatorId,  | PATCH templates/:id, POST .../publish,  | creator only; creatorId/usageCount changes |
-// |   usageCount; share 0..70; validStyle             |   POST .../unpublish                    | rejected with 403 |
-// | templates update (usage counter bump)             | POST projects                           | counted server side, once per project id |
+// |   usageCount; share kept or 30; validStyle        |   POST .../unpublish                    | rejected with 403 |
+// | templates update (usage counter bump)             | POST projects                           | counted server side, once per user |
 // | templates delete: creator and unpublished         | DELETE templates/:id                    | |
 // | usage read: creator or user                       | GET templates/:id/usage                 | |
-// | usage create: only with a project, once, not own  | POST projects                           | INSERT OR IGNORE on uid_projectId |
+// | usage create: only with a project, once per user, | POST projects                           | insertUsageIfFirst |
+// |   not own template                                |                                         | |
 // | suggestions read: suggester or creator            | GET templates/:id/suggestions?as=       | filtered by session user |
 // | suggestions create: published, not creator        | POST templates/:id/suggestions          | |
 // | suggestions update: creator, pending only         | POST templates/:id/suggestions/:sid/resolve | one transaction with the template patch |
 // | suggestions delete: suggester, pending only       | DELETE templates/:id/suggestions/:sid   | |
-// | revenue: read-only for creator                    | (not stored; estimated client side)     | |
+// | revenue: read-only for creator                    | (not stored; payouts are a future feature) | |
 import { getBackend } from '@/lib/backend/provider'
-import type { SQLOutputValue } from 'node:sqlite'
-import { getDb, transaction } from './db'
+import { getStore, type Store, type StoreOps } from './store'
+import type { Json, ProjectRecord, SuggestionRecord, TemplateRecord, UserRecord } from './store/types'
 import { rateLimit } from './rate-limit'
 import {
   CSRF_COOKIE,
@@ -40,6 +42,7 @@ import {
   clientIp,
   csrfCookie,
   hashPassword,
+  needsRehash,
   newId,
   newToken,
   parseCookies,
@@ -48,15 +51,13 @@ import {
   verifyAgainstDummy,
   verifyPassword,
 } from './security'
-import { MAX_REVENUE_SHARE } from '../revenue'
-import { COVER_STYLES } from '../compile-validate'
+import { DEFAULT_REVENUE_SHARE, isAllowedRevenueShare } from '../revenue'
+import { COVER_STYLES, LIMITS, parsePositions, parseStyle, validateBookContent } from '../compile-validate'
 import { sanitizePatch, isEmptyPatch } from '../suggestion-patch'
 import { normalizeSuggestionInput } from '../backend/shared'
+import { MAX_LATEX_LENGTH } from '../latex'
 
 // ===== Types =====
-type Json = Record<string, unknown>
-type Row = Record<string, SQLOutputValue>
-
 class HttpError extends Error {
   constructor(
     public status: number,
@@ -81,31 +82,43 @@ interface Ctx {
   query: URLSearchParams
   user: SessionUser | null
   cookies: string[]
+  store: Store
 }
 
 type Handler = (ctx: Ctx) => Promise<unknown> | unknown
 
 // ===== Limits =====
 const AUTH_BODY_LIMIT = 8 * 1024
-const DEFAULT_BODY_LIMIT = 2 * 1024 * 1024
+// Book bodies: 2,000,000 characters of chapter text (LIMITS.totalContent) can take more
+// bytes than characters in UTF-8, so the byte cap is higher than the character cap.
+const BOOK_BODY_LIMIT = 4 * 1024 * 1024
 const WRITE_LIMIT = { count: 120, windowMs: 60_000 }
 const LOGIN_LIMIT = { count: 10, windowMs: 15 * 60_000 }
 const SIGNUP_LIMIT = { count: 5, windowMs: 60 * 60_000 }
+// Without a trusted proxy every client shares one address; cap total sign-ups instead
+const SIGNUP_SHARED_LIMIT = { count: 100, windowMs: 60 * 60_000 }
 const RESET_LIMIT = { count: 5, windowMs: 60 * 60_000 }
 const IP_FACTOR = 5 // per-IP ceilings are this many times the per-identity ones
+// Storage quotas per account (keep a single user from filling the database)
+const MAX_PROJECTS_PER_USER = 500
+const MAX_TEMPLATES_PER_USER = 200
+const MAX_PENDING_SUGGESTIONS_PER_TEMPLATE = 5
 
 // ===== Validators mirroring firestore.rules =====
 const FONT_RE = /^[A-Za-z0-9 ,_-]{1,100}$/
 const COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
+// accentBg holds Tailwind class names for the library card gradient
+const CLASS_LIST_RE = /^[a-z0-9 :/_.-]{0,200}$/
+const TEMPLATE_ID_RE = /^[A-Za-z0-9_-]{1,100}$/
 export const EDITABLE_USER_FIELDS = ['displayName', 'photoURL', 'bio', 'premiumInterest', 'onboardingCompleted'] as const
 
 const TEMPLATE_CLIENT_FIELDS = new Set([
-  'creatorName', 'name', 'description', 'category', 'coverStyle', 'fonts', 'accentColor', 'accentBg',
+  'name', 'description', 'category', 'coverStyle', 'fonts', 'accentColor', 'accentBg',
   'defaultContent', 'latex', 'source', 'elementPositions', 'tags', 'isPublished', 'revenuePercentage',
 ])
-// Accepted but ignored: the server owns them.
-const TEMPLATE_IGNORED_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'version', 'lastUsageProjectId'])
+// Accepted but ignored: the server owns them (creatorName is the creator's display name).
+const TEMPLATE_IGNORED_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'version', 'lastUsageProjectId', 'creatorName'])
 const TEMPLATE_DATA_FIELDS = [
   'creatorName', 'name', 'description', 'category', 'coverStyle', 'fonts', 'accentColor', 'accentBg',
   'defaultContent', 'latex', 'source', 'elementPositions', 'tags',
@@ -131,7 +144,20 @@ function str(v: unknown, name: string, max: number, opts: { min?: number; option
   return v
 }
 
-function validateTemplate(t: Json, isPremium: boolean) {
+function positions(v: unknown, name: string): Json {
+  const parsed = parsePositions(v)
+  if ('error' in parsed) bad(`${name}: ${parsed.error}`)
+  return parsed as Json
+}
+
+function chapters(v: unknown, name: string, requireChapters = false) {
+  const r = validateBookContent(v, { requireChapters })
+  if (!r.ok) bad(`${name}: ${r.error}`)
+  return r.chapters
+}
+
+/** Validates a full template document and returns its normalised data fields. */
+function validateTemplate(t: Json, isPremium: boolean): Json {
   str(t.name, 'name', 100, { min: 1 })
   str(t.description, 'description', 2000, { optional: true })
   str(t.category, 'category', 100, { optional: true })
@@ -140,88 +166,114 @@ function validateTemplate(t: Json, isPremium: boolean) {
   const fonts = t.fonts
   if (!isObject(fonts) || typeof fonts.heading !== 'string' || typeof fonts.body !== 'string') bad('fonts.heading and fonts.body are required')
   if (!FONT_RE.test(fonts.heading) || !FONT_RE.test(fonts.body)) bad('Invalid font name')
+  if (Object.keys(fonts).some((k) => k !== 'heading' && k !== 'body')) bad('fonts only accepts heading and body')
   if (typeof t.accentColor !== 'string' || !COLOR_RE.test(t.accentColor)) bad('Invalid accentColor')
-  if (t.accentBg !== undefined) str(t.accentBg, 'accentBg', 200)
-  const rev = t.revenuePercentage
-  if (typeof rev !== 'number' || !Number.isFinite(rev) || rev < 0 || rev > MAX_REVENUE_SHARE) {
-    bad(`Revenue share must be between 0 and ${MAX_REVENUE_SHARE}`)
-  }
+  if (t.accentBg !== undefined && (typeof t.accentBg !== 'string' || !CLASS_LIST_RE.test(t.accentBg))) bad('Invalid accentBg')
   if (!isObject(t.defaultContent)) bad('defaultContent is required')
+  const d = t.defaultContent
+  const content = {
+    title: str(d.title, 'defaultContent.title', LIMITS.title, { optional: true }),
+    author: str(d.author, 'defaultContent.author', LIMITS.author, { optional: true }),
+    subtitle: str(d.subtitle, 'defaultContent.subtitle', LIMITS.subtitle, { optional: true }),
+    chapters: chapters(d.chapters, 'defaultContent.chapters'),
+  }
   if (t.tags !== undefined && (!Array.isArray(t.tags) || t.tags.length > 50 || t.tags.some((x) => typeof x !== 'string' || x.length > 100))) {
     bad('Invalid tags')
   }
+  if (t.latex !== undefined) str(t.latex, 'latex', MAX_LATEX_LENGTH)
   if (t.source !== undefined && !['builder', 'latex', 'ai'].includes(t.source as string)) bad('Invalid source')
   // isAllowedSource() in firestore.rules
   if ((t.source ?? 'builder') === 'ai' && !isPremium) bad('Premium account required for this template source', 403)
+  const out: Json = {}
+  for (const k of TEMPLATE_DATA_FIELDS) if (t[k] !== undefined) out[k] = t[k]
+  out.defaultContent = content
+  if (t.elementPositions !== undefined) out.elementPositions = positions(t.elementPositions, 'elementPositions')
+  return out
 }
 
-// ===== Row mappers =====
-function toProfile(r: Row) {
+function validateProject(p: Json): Json {
+  const out: Json = {}
+  if (p.title !== undefined) out.title = str(p.title, 'title', LIMITS.title)
+  if (p.author !== undefined) out.author = str(p.author, 'author', LIMITS.author)
+  if (p.subtitle !== undefined) out.subtitle = str(p.subtitle, 'subtitle', LIMITS.subtitle)
+  if (p.chapters !== undefined) out.chapters = chapters(p.chapters, 'chapters')
+  if (p.status !== undefined) {
+    if (p.status !== 'draft' && p.status !== 'published') bad('Invalid status')
+    out.status = p.status
+  }
+  if (p.templateSource !== undefined) {
+    if (p.templateSource !== 'builtin' && p.templateSource !== 'user') bad('Invalid templateSource')
+    out.templateSource = p.templateSource
+  }
+  if (p.customizations !== undefined) {
+    // Only a style snapshot is stored here (lib/template-source.ts)
+    if (!isObject(p.customizations) || Object.keys(p.customizations).some((k) => k !== 'style')) bad('Invalid customizations')
+    const custom: Json = {}
+    if (p.customizations.style !== undefined) {
+      const style = parseStyle(p.customizations.style)
+      if ('error' in style) bad(`customizations.style: ${style.error}`)
+      custom.style = style
+    }
+    out.customizations = custom
+  }
+  if (p.elementPositions !== undefined) out.elementPositions = positions(p.elementPositions, 'elementPositions')
+  return out
+}
+
+// ===== Response mappers =====
+function toProfile(u: UserRecord) {
   return {
-    uid: r.uid,
-    email: r.email,
-    displayName: r.display_name,
-    photoURL: r.photo_url ?? '',
-    accountType: r.account_type,
-    tier: r.tier,
-    totalEarnings: r.total_earnings,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    onboardingCompleted: !!r.onboarding_completed,
-    ...(r.bio != null ? { bio: r.bio } : {}),
-    ...(r.premium_interest != null ? { premiumInterest: !!r.premium_interest } : {}),
+    uid: u.uid,
+    email: u.email,
+    displayName: u.displayName,
+    photoURL: u.photoUrl ?? '',
+    accountType: u.accountType,
+    tier: u.tier,
+    totalEarnings: u.totalEarnings,
+    createdAt: u.createdAt,
+    updatedAt: u.updatedAt,
+    onboardingCompleted: u.onboardingCompleted,
+    ...(u.bio != null ? { bio: u.bio } : {}),
+    ...(u.premiumInterest != null ? { premiumInterest: u.premiumInterest } : {}),
   }
 }
 
-function toAuthUser(r: Row) {
+function toAuthUser(u: UserRecord) {
+  return { uid: u.uid, email: u.email, displayName: u.displayName, photoURL: u.photoUrl || null, emailVerified: false }
+}
+
+function toTemplate(t: TemplateRecord) {
   return {
-    uid: r.uid,
-    email: r.email,
-    displayName: r.display_name,
-    photoURL: r.photo_url || null,
-    emailVerified: false,
+    ...t.data,
+    id: t.id,
+    creatorId: t.creatorId,
+    isPublished: t.isPublished,
+    usageCount: t.usageCount,
+    revenuePercentage: t.revenuePercentage,
+    version: t.version,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
   }
 }
 
-function toTemplate(r: Row) {
-  return {
-    ...(JSON.parse(r.data as string) as Json),
-    id: r.id,
-    creatorId: r.creator_id,
-    isPublished: !!r.is_published,
-    usageCount: r.usage_count,
-    revenuePercentage: r.revenue_percentage,
-    version: r.version,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  }
+function toProject(p: ProjectRecord) {
+  return { ...p.data, id: p.id, userId: p.userId, templateId: p.templateId, createdAt: p.createdAt, updatedAt: p.updatedAt }
 }
 
-function toProject(r: Row) {
+function toSuggestion(s: SuggestionRecord) {
   return {
-    ...(JSON.parse(r.data as string) as Json),
-    id: r.id,
-    userId: r.user_id,
-    templateId: r.template_id,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  }
-}
-
-function toSuggestion(r: Row) {
-  return {
-    id: r.id,
-    templateId: r.template_id,
-    suggestedBy: r.suggested_by,
-    suggestedByName: r.suggested_by_name ?? undefined,
-    creatorId: r.creator_id,
-    title: r.title,
-    description: r.description,
-    changes: r.changes,
-    ...(r.patch ? { patch: JSON.parse(r.patch as string) } : {}),
-    status: r.status,
-    createdAt: r.created_at,
-    ...(r.resolved_at != null ? { resolvedAt: r.resolved_at } : {}),
+    id: s.id,
+    templateId: s.templateId,
+    suggestedBy: s.suggestedBy,
+    suggestedByName: s.suggestedByName ?? undefined,
+    creatorId: s.creatorId,
+    title: s.title,
+    description: s.description,
+    changes: s.changes,
+    ...(s.patch ? { patch: s.patch } : {}),
+    status: s.status,
+    createdAt: s.createdAt,
+    ...(s.resolvedAt != null ? { resolvedAt: s.resolvedAt } : {}),
   }
 }
 
@@ -231,11 +283,27 @@ function need(ctx: Ctx): SessionUser {
   return ctx.user
 }
 
+/** Reads a JSON object body without buffering more than `limit` bytes. */
 async function readJson(request: Request, limit: number): Promise<Json> {
   const declared = Number(request.headers.get('content-length') ?? 0)
-  if (declared > limit) throw new HttpError(413, 'Request body too large')
-  const text = await request.text()
-  if (Buffer.byteLength(text) > limit) throw new HttpError(413, 'Request body too large')
+  if (Number.isFinite(declared) && declared > limit) throw new HttpError(413, 'Request body too large')
+  let text = ''
+  if (request.body) {
+    const reader = request.body.getReader()
+    const chunks: Uint8Array[] = []
+    let size = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        await reader.cancel().catch(() => undefined)
+        throw new HttpError(413, 'Request body too large')
+      }
+      chunks.push(value)
+    }
+    text = Buffer.concat(chunks).toString('utf8')
+  }
   let parsed: unknown
   try {
     parsed = JSON.parse(text || '{}')
@@ -246,47 +314,27 @@ async function readJson(request: Request, limit: number): Promise<Json> {
   return parsed
 }
 
-function findSession(request: Request): { user: SessionUser; tokenHash: string } | null {
+async function findSession(store: Store, request: Request): Promise<{ user: SessionUser; tokenHash: string } | null> {
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE]
-  if (!token) return null
+  if (!token || token.length > 200) return null
   const tokenHash = sha256(token)
-  const db = getDb()
-  const row = db
-    .prepare(
-      `SELECT s.expires_at, u.uid, u.email, u.display_name, u.account_type
-       FROM sessions s JOIN users u ON u.uid = s.user_id WHERE s.token_hash = ?`
-    )
-    .get(tokenHash) as Row | undefined
-  if (!row) return null
-  if ((row.expires_at as number) <= Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash)
+  const session = await store.findSession(tokenHash)
+  if (!session) return null
+  if (session.expiresAt <= Date.now()) {
+    await store.deleteSession(tokenHash)
     return null
   }
-  return {
-    tokenHash,
-    user: {
-      uid: row.uid as string,
-      email: row.email as string,
-      displayName: row.display_name as string,
-      accountType: row.account_type as string,
-    },
-  }
+  return { tokenHash, user: session.user }
 }
 
-/** Create a fresh session (and CSRF token) and queue the cookies. */
-function startSession(ctx: Ctx, userId: string) {
-  const db = getDb()
+/** Rotates the session: drops the one in the request cookie, issues a new token and CSRF token. */
+async function startSession(ctx: Ctx, userId: string) {
   const now = Date.now()
-  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now)
+  await ctx.store.deleteExpiredSessions(now)
   const old = parseCookies(ctx.request.headers.get('cookie'))[SESSION_COOKIE]
-  if (old) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(old))
+  if (old) await ctx.store.deleteSession(sha256(old))
   const token = newToken()
-  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
-    sha256(token),
-    userId,
-    now,
-    now + SESSION_TTL_MS
-  )
+  await ctx.store.insertSession(sha256(token), userId, now, now + SESSION_TTL_MS)
   ctx.cookies.push(sessionCookie(token), csrfCookie(newToken()))
 }
 
@@ -303,37 +351,25 @@ function authError(status: number, code: string, message: string): never {
   throw new HttpError(status, message, code)
 }
 
-function getTemplateRow(id: string): Row | undefined {
-  return getDb().prepare('SELECT * FROM templates WHERE id = ?').get(id) as Row | undefined
-}
-
 /** Template visible to this user (published, or own). Otherwise behaves as missing. */
-function visibleTemplate(user: SessionUser, id: string): Row {
-  const row = getTemplateRow(id)
-  if (!row || (!row.is_published && row.creator_id !== user.uid)) bad('Template not found', 404)
-  return row
+async function visibleTemplate(db: StoreOps, user: SessionUser, id: string, lock = false): Promise<TemplateRecord> {
+  const t = await db.getTemplate(id, { lock })
+  if (!t || (!t.isPublished && t.creatorId !== user.uid)) bad('Template not found', 404)
+  return t
 }
 
 /** Template the user owns. Published templates of others answer 403, hidden ones 404. */
-function ownTemplate(user: SessionUser, id: string): Row {
-  const row = visibleTemplate(user, id)
-  if (row.creator_id !== user.uid) bad('Only the creator can do this', 403)
-  return row
+async function ownTemplate(db: StoreOps, user: SessionUser, id: string, lock = false): Promise<TemplateRecord> {
+  const t = await visibleTemplate(db, user, id, lock)
+  if (t.creatorId !== user.uid) bad('Only the creator can do this', 403)
+  return t
 }
 
-function writeTemplate(db: ReturnType<typeof getDb>, id: string, t: Json, extra: { isPublished: boolean; version: number }) {
-  const data: Json = {}
-  for (const k of TEMPLATE_DATA_FIELDS) if (t[k] !== undefined) data[k] = t[k]
-  db.prepare(
-    `UPDATE templates SET is_published = ?, revenue_percentage = ?, version = ?, updated_at = ?, data = ? WHERE id = ?`
-  ).run(extra.isPublished ? 1 : 0, t.revenuePercentage as number, extra.version, Date.now(), JSON.stringify(data), id)
-}
-
-/** Merge a creator's patch into a template row, validate the result like the rules do. */
-function applyTemplateUpdate(user: SessionUser, id: string, body: Json, forced: Json = {}) {
-  return transaction((db) => {
-    const row = ownTemplate(user, id)
-    const current = toTemplate(row) as Json
+/** Merge a creator's patch into a template, validate the result like the rules do. */
+async function applyTemplateUpdate(ctx: Ctx, user: SessionUser, id: string, body: Json, forced: Json = {}) {
+  return ctx.store.transaction(async (db) => {
+    const t = await ownTemplate(db, user, id, true)
+    const current = toTemplate(t) as Json
     for (const key of Object.keys(body)) {
       if (key === 'creatorId') {
         if (body.creatorId !== current.creatorId) bad('creatorId cannot be changed', 403)
@@ -349,13 +385,19 @@ function applyTemplateUpdate(user: SessionUser, id: string, body: Json, forced: 
     const merged: Json = { ...current }
     for (const k of TEMPLATE_CLIENT_FIELDS) if (body[k] !== undefined) merged[k] = body[k]
     Object.assign(merged, forced)
+    merged.creatorName = user.displayName || 'Anonymous'
     if (typeof merged.isPublished !== 'boolean') bad('isPublished must be a boolean')
-    validateTemplate(merged, user.accountType === 'premium')
-    writeTemplate(db, id, merged, {
+    if (!isAllowedRevenueShare(merged.revenuePercentage, t.revenuePercentage)) {
+      bad(`The revenue share is fixed at ${DEFAULT_REVENUE_SHARE}%`, 403)
+    }
+    const data = validateTemplate(merged, user.accountType === 'premium')
+    await db.updateTemplate(id, {
       isPublished: merged.isPublished as boolean,
-      version: row.version as number,
+      revenuePercentage: merged.revenuePercentage as number,
+      version: t.version,
+      updatedAt: Date.now(),
+      data,
     })
-    return toTemplate(getTemplateRow(id) as Row)
   })
 }
 
@@ -366,8 +408,8 @@ function route(method: string, pattern: string, handler: Handler) {
 }
 
 // ----- Health / CSRF -----
-route('GET', 'health', () => {
-  getDb().prepare('SELECT 1').get()
+route('GET', 'health', async (ctx) => {
+  await ctx.store.ping()
   return { ok: true, backend: 'custom' }
 })
 
@@ -375,7 +417,7 @@ route('GET', 'csrf', (ctx) => ({ csrfToken: ensureCsrf(ctx) }))
 
 function ensureCsrf(ctx: Ctx): string {
   let token = parseCookies(ctx.request.headers.get('cookie'))[CSRF_COOKIE]
-  if (!token) {
+  if (!token || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) {
     token = newToken()
     ctx.cookies.push(csrfCookie(token))
   }
@@ -389,6 +431,7 @@ route('POST', 'auth/signup', async (ctx) => {
   const ip = clientIp(ctx.request)
   limitOrThrow(`signup:${ip}:${email}`, SIGNUP_LIMIT)
   if (ip !== 'direct') limitOrThrow(`signup-ip:${ip}`, { ...SIGNUP_LIMIT, count: SIGNUP_LIMIT.count * IP_FACTOR })
+  else limitOrThrow('signup-shared', SIGNUP_SHARED_LIMIT)
   if (!email || email.length > 254 || !EMAIL_RE.test(email)) authError(400, 'auth/invalid-email', 'Invalid email')
   const password = body.password
   if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
@@ -397,30 +440,32 @@ route('POST', 'auth/signup', async (ctx) => {
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
   if (displayName.length < 1 || displayName.length > 100) bad('Name must be 1 to 100 characters')
 
-  const db = getDb()
-  const uid = newId()
   const now = Date.now()
-  const hash = hashPassword(password)
-  try {
-    db.prepare(
-      `INSERT INTO users (uid, email, display_name, photo_url, onboarding_completed, account_type, tier,
-         total_earnings, password_hash, created_at, updated_at)
-       VALUES (?, ?, ?, '', 0, 'free', 'standard', 0, ?, ?, ?)`
-    ).run(uid, email, displayName, hash, now, now)
-  } catch (error) {
-    if (error instanceof Error && /UNIQUE/i.test(error.message)) {
-      authError(409, 'auth/email-already-in-use', 'An account with this email already exists.')
-    }
-    throw error
+  const user: UserRecord = {
+    uid: newId(),
+    email,
+    displayName,
+    photoUrl: '',
+    bio: null,
+    premiumInterest: null,
+    onboardingCompleted: false,
+    accountType: 'free',
+    tier: 'standard',
+    totalEarnings: 0,
+    passwordHash: await hashPassword(password),
+    createdAt: now,
+    updatedAt: now,
   }
-  startSession(ctx, uid)
-  const row = db.prepare('SELECT * FROM users WHERE uid = ?').get(uid) as Row
-  return { user: toAuthUser(row), profile: toProfile(row) }
+  if ((await ctx.store.insertUser(user)) === 'duplicate-email') {
+    authError(409, 'auth/email-already-in-use', 'An account with this email already exists.')
+  }
+  await startSession(ctx, user.uid)
+  return { user: toAuthUser(user), profile: toProfile(user) }
 })
 
 route('POST', 'auth/login', async (ctx) => {
   const body = await readJson(ctx.request, AUTH_BODY_LIMIT)
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : ''
   const password = typeof body.password === 'string' ? body.password : ''
   const ip = clientIp(ctx.request)
   limitOrThrow(`login:${ip}:${email}`, LOGIN_LIMIT)
@@ -428,36 +473,41 @@ route('POST', 'auth/login', async (ctx) => {
   if (!email || !password || password.length > 128) {
     authError(400, 'auth/invalid-credential', 'Invalid email or password.')
   }
-  const row = getDb().prepare('SELECT * FROM users WHERE email = ?').get(email) as Row | undefined
-  if (!row) {
-    verifyAgainstDummy(password)
+  const user = await ctx.store.getUserByEmail(email)
+  if (!user) {
+    await verifyAgainstDummy(password)
     authError(401, 'auth/invalid-credential', 'Invalid email or password.')
   }
-  if (!verifyPassword(password, row.password_hash as string)) {
+  if (!(await verifyPassword(password, user.passwordHash))) {
     authError(401, 'auth/invalid-credential', 'Invalid email or password.')
   }
-  startSession(ctx, row.uid as string)
-  getDb().prepare('UPDATE users SET updated_at = ? WHERE uid = ?').run(Date.now(), row.uid)
-  return { user: toAuthUser(row), profile: toProfile(row) }
+  const now = Date.now()
+  // Hashes made with older (weaker) scrypt parameters are upgraded on the next login
+  const update: Parameters<StoreOps['updateUser']>[1] = { updatedAt: now }
+  if (needsRehash(user.passwordHash)) update.passwordHash = await hashPassword(password)
+  await ctx.store.updateUser(user.uid, update)
+  await startSession(ctx, user.uid)
+  return { user: toAuthUser(user), profile: toProfile({ ...user, updatedAt: now }) }
 })
 
-route('POST', 'auth/logout', (ctx) => {
+route('POST', 'auth/logout', async (ctx) => {
   const token = parseCookies(ctx.request.headers.get('cookie'))[SESSION_COOKIE]
-  if (token) getDb().prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token))
+  if (token) await ctx.store.deleteSession(sha256(token))
   ctx.cookies.push(clearSessionCookie(), csrfCookie(newToken()))
   return { ok: true }
 })
 
-route('GET', 'auth/me', (ctx) => {
+route('GET', 'auth/me', async (ctx) => {
   ensureCsrf(ctx)
   if (!ctx.user) return { user: null, profile: null }
-  const row = getDb().prepare('SELECT * FROM users WHERE uid = ?').get(ctx.user.uid) as Row
-  return { user: toAuthUser(row), profile: toProfile(row) }
+  const user = await ctx.store.getUser(ctx.user.uid)
+  if (!user) return { user: null, profile: null }
+  return { user: toAuthUser(user), profile: toProfile(user) }
 })
 
 route('POST', 'auth/password-reset-request', async (ctx) => {
   const body = await readJson(ctx.request, AUTH_BODY_LIMIT)
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : ''
   const ip = clientIp(ctx.request)
   limitOrThrow(`reset:${ip}:${email}`, RESET_LIMIT)
   if (ip !== 'direct') limitOrThrow(`reset-ip:${ip}`, { ...RESET_LIMIT, count: RESET_LIMIT.count * IP_FACTOR })
@@ -467,10 +517,10 @@ route('POST', 'auth/password-reset-request', async (ctx) => {
 })
 
 // ----- Users -----
-route('GET', 'users/:uid', (ctx) => {
+route('GET', 'users/:uid', async (ctx) => {
   const user = need(ctx)
   if (ctx.params.uid !== user.uid) bad('Profile not found', 404)
-  const row = getDb().prepare('SELECT * FROM users WHERE uid = ?').get(user.uid) as Row | undefined
+  const row = await ctx.store.getUser(user.uid)
   if (!row) bad('Profile not found', 404)
   return toProfile(row)
 })
@@ -479,59 +529,50 @@ route('PATCH', 'users/:uid', async (ctx) => {
   const user = need(ctx)
   if (ctx.params.uid !== user.uid) bad('You can only edit your own profile', 403)
   const body = await readJson(ctx.request, AUTH_BODY_LIMIT)
-  const sets: string[] = []
-  const values: Array<string | number> = []
+  const update: Parameters<StoreOps['updateUser']>[1] = {}
   for (const [key, value] of Object.entries(body)) {
     if (key === 'updatedAt') continue
     if (!(EDITABLE_USER_FIELDS as readonly string[]).includes(key)) bad(`Field not editable: ${key}`, 403)
     switch (key) {
-      case 'displayName': {
-        const v = str(value, key, 100, { min: 1 }).trim()
-        sets.push('display_name = ?'); values.push(v)
+      case 'displayName':
+        update.displayName = str(value, key, 100, { min: 1 }).trim()
         break
-      }
       case 'photoURL': {
         const v = str(value, key, 2048)
-        if (v && !/^https?:\/\//i.test(v)) bad('photoURL must be an http(s) URL')
-        sets.push('photo_url = ?'); values.push(v)
+        if (v && !/^https:\/\/[^\s"'<>]+$/i.test(v)) bad('photoURL must be an https URL')
+        update.photoUrl = v
         break
       }
       case 'bio':
-        sets.push('bio = ?'); values.push(str(value, key, 1000))
+        update.bio = str(value, key, 1000)
         break
       case 'premiumInterest':
       case 'onboardingCompleted':
         if (typeof value !== 'boolean') bad(`${key} must be a boolean`)
-        sets.push(`${key === 'premiumInterest' ? 'premium_interest' : 'onboarding_completed'} = ?`)
-        values.push(value ? 1 : 0)
+        update[key] = value
         break
     }
   }
-  sets.push('updated_at = ?'); values.push(Date.now())
-  getDb().prepare(`UPDATE users SET ${sets.join(', ')} WHERE uid = ?`).run(...values, user.uid)
+  update.updatedAt = Date.now()
+  await ctx.store.updateUser(user.uid, update)
   return { ok: true }
 })
 
 // ----- Templates -----
-route('GET', 'templates', (ctx) => {
+route('GET', 'templates', async (ctx) => {
   const user = need(ctx)
-  const db = getDb()
   if (ctx.query.get('mine')) {
-    const rows = db.prepare('SELECT * FROM templates WHERE creator_id = ? ORDER BY created_at DESC').all(user.uid) as Row[]
-    return { templates: rows.map(toTemplate) }
+    return { templates: (await ctx.store.listTemplatesByCreator(user.uid)).map(toTemplate) }
   }
-  const limit = Math.min(Math.max(Number(ctx.query.get('limit')) || 50, 1), 200)
-  const rows = db
-    .prepare('SELECT * FROM templates WHERE is_published = 1 ORDER BY usage_count DESC, created_at DESC LIMIT ?')
-    .all(limit) as Row[]
-  return { templates: rows.map(toTemplate) }
+  const limit = Math.min(Math.max(Math.trunc(Number(ctx.query.get('limit'))) || 50, 1), 200)
+  return { templates: (await ctx.store.listPublishedTemplates(limit)).map(toTemplate) }
 })
 
-route('GET', 'templates/:id', (ctx) => toTemplate(visibleTemplate(need(ctx), ctx.params.id)))
+route('GET', 'templates/:id', async (ctx) => toTemplate(await visibleTemplate(ctx.store, need(ctx), ctx.params.id)))
 
 route('POST', 'templates', async (ctx) => {
   const user = need(ctx)
-  const body = await readJson(ctx.request, DEFAULT_BODY_LIMIT)
+  const body = await readJson(ctx.request, BOOK_BODY_LIMIT)
   for (const key of Object.keys(body)) {
     if (key === 'creatorId') {
       if (body.creatorId !== user.uid) bad('creatorId must be the signed-in user', 403)
@@ -543,121 +584,105 @@ route('POST', 'templates', async (ctx) => {
       bad(`Unknown field: ${key}`)
     }
   }
-  validateTemplate(body, user.accountType === 'premium')
+  const share = body.revenuePercentage ?? DEFAULT_REVENUE_SHARE
+  if (share !== DEFAULT_REVENUE_SHARE) bad(`The revenue share is fixed at ${DEFAULT_REVENUE_SHARE}%`, 403)
+  const data = validateTemplate({ ...body, creatorName: user.displayName || 'Anonymous' }, user.accountType === 'premium')
+  if ((await ctx.store.listTemplatesByCreator(user.uid)).length >= MAX_TEMPLATES_PER_USER) {
+    bad(`You can have at most ${MAX_TEMPLATES_PER_USER} templates`, 403)
+  }
   const id = newId()
   const now = Date.now()
-  const data: Json = {}
-  for (const k of TEMPLATE_DATA_FIELDS) if (body[k] !== undefined) data[k] = body[k]
-  getDb()
-    .prepare(
-      `INSERT INTO templates (id, creator_id, is_published, usage_count, revenue_percentage, version, created_at, updated_at, data)
-       VALUES (?, ?, 0, 0, ?, 1, ?, ?, ?)`
-    )
-    .run(id, user.uid, body.revenuePercentage as number, now, now, JSON.stringify(data))
+  await ctx.store.insertTemplate({
+    id, creatorId: user.uid, isPublished: false, usageCount: 0, revenuePercentage: DEFAULT_REVENUE_SHARE,
+    version: 1, createdAt: now, updatedAt: now, data,
+  })
   return { id }
 })
 
 route('PATCH', 'templates/:id', async (ctx) => {
   const user = need(ctx)
-  const body = await readJson(ctx.request, DEFAULT_BODY_LIMIT)
-  applyTemplateUpdate(user, ctx.params.id, body)
+  const body = await readJson(ctx.request, BOOK_BODY_LIMIT)
+  await applyTemplateUpdate(ctx, user, ctx.params.id, body)
   return { ok: true }
 })
 
 route('POST', 'templates/:id/publish', async (ctx) => {
   const user = need(ctx)
   const body = await readJson(ctx.request, AUTH_BODY_LIMIT)
-  applyTemplateUpdate(user, ctx.params.id, {}, { isPublished: true, revenuePercentage: body.revenuePercentage })
-  return { ok: true }
-})
-
-route('POST', 'templates/:id/unpublish', (ctx) => {
-  applyTemplateUpdate(need(ctx), ctx.params.id, {}, { isPublished: false })
-  return { ok: true }
-})
-
-route('DELETE', 'templates/:id', (ctx) => {
-  const user = need(ctx)
-  transaction((db) => {
-    const row = ownTemplate(user, ctx.params.id)
-    if (row.is_published) bad('Unpublish the template before deleting it', 403)
-    db.prepare('DELETE FROM templates WHERE id = ?').run(ctx.params.id)
+  await applyTemplateUpdate(ctx, user, ctx.params.id, {}, {
+    isPublished: true,
+    revenuePercentage: body.revenuePercentage ?? DEFAULT_REVENUE_SHARE,
   })
   return { ok: true }
 })
 
-route('GET', 'templates/:id/usage', (ctx) => {
+route('POST', 'templates/:id/unpublish', async (ctx) => {
+  await applyTemplateUpdate(ctx, need(ctx), ctx.params.id, {}, { isPublished: false })
+  return { ok: true }
+})
+
+route('DELETE', 'templates/:id', async (ctx) => {
   const user = need(ctx)
-  visibleTemplate(user, ctx.params.id)
-  const rows = getDb()
-    .prepare('SELECT * FROM template_usage WHERE template_id = ? AND (creator_id = ? OR user_id = ?) ORDER BY used_at DESC')
-    .all(ctx.params.id, user.uid, user.uid) as Row[]
+  await ctx.store.transaction(async (db) => {
+    const t = await ownTemplate(db, user, ctx.params.id, true)
+    if (t.isPublished) bad('Unpublish the template before deleting it', 403)
+    await db.deleteTemplate(ctx.params.id)
+  })
+  return { ok: true }
+})
+
+route('GET', 'templates/:id/usage', async (ctx) => {
+  const user = need(ctx)
+  await visibleTemplate(ctx.store, user, ctx.params.id)
+  const usage = await ctx.store.listUsage(ctx.params.id, user.uid)
   return {
-    usage: rows.map((r) => ({
-      id: r.id, templateId: r.template_id, userId: r.user_id, creatorId: r.creator_id, ebookTitle: r.ebook_title, usedAt: r.used_at,
-    })),
+    usage: usage.map((u) => ({ id: u.id, templateId: u.templateId, userId: u.userId, creatorId: u.creatorId, ebookTitle: u.ebookTitle, usedAt: u.usedAt })),
   }
 })
 
 // ----- Projects -----
-function validateProject(p: Json) {
-  if (p.title !== undefined) str(p.title, 'title', 300)
-  if (p.author !== undefined) str(p.author, 'author', 300)
-  if (p.subtitle !== undefined) str(p.subtitle, 'subtitle', 300)
-  if (p.chapters !== undefined && (!Array.isArray(p.chapters) || p.chapters.length > 500)) bad('Invalid chapters')
-  if (p.status !== undefined && p.status !== 'draft' && p.status !== 'published') bad('Invalid status')
-  if (p.templateSource !== undefined && p.templateSource !== 'builtin' && p.templateSource !== 'user') bad('Invalid templateSource')
-  if (p.customizations !== undefined && !isObject(p.customizations)) bad('Invalid customizations')
-  if (p.elementPositions !== undefined && !isObject(p.elementPositions)) bad('Invalid elementPositions')
+async function ownProject(db: StoreOps, user: SessionUser, id: string): Promise<ProjectRecord> {
+  const p = await db.getProject(id)
+  if (!p || p.userId !== user.uid) bad('Project not found', 404)
+  return p
 }
 
-function ownProject(user: SessionUser, id: string): Row {
-  const row = getDb().prepare('SELECT * FROM user_projects WHERE id = ?').get(id) as Row | undefined
-  if (!row || row.user_id !== user.uid) bad('Project not found', 404)
-  return row
+function checkProjectKeys(body: Json, user: SessionUser, verb: string) {
+  for (const key of Object.keys(body)) {
+    if (key === 'userId') {
+      if (body.userId !== user.uid) bad(`userId ${verb}`, 403)
+    } else if (!PROJECT_FIELDS.has(key) && !PROJECT_IGNORED_FIELDS.has(key)) bad(`Unknown field: ${key}`)
+  }
 }
 
-route('GET', 'projects', (ctx) => {
-  const rows = getDb()
-    .prepare('SELECT * FROM user_projects WHERE user_id = ? ORDER BY updated_at DESC')
-    .all(need(ctx).uid) as Row[]
-  return { projects: rows.map(toProject) }
-})
+route('GET', 'projects', async (ctx) => ({ projects: (await ctx.store.listProjects(need(ctx).uid)).map(toProject) }))
 
-route('GET', 'projects/:id', (ctx) => toProject(ownProject(need(ctx), ctx.params.id)))
+route('GET', 'projects/:id', async (ctx) => toProject(await ownProject(ctx.store, need(ctx), ctx.params.id)))
 
 route('POST', 'projects', async (ctx) => {
   const user = need(ctx)
-  const body = await readJson(ctx.request, DEFAULT_BODY_LIMIT)
-  for (const key of Object.keys(body)) {
-    if (key === 'userId') {
-      if (body.userId !== user.uid) bad('userId must be the signed-in user', 403)
-    } else if (!PROJECT_FIELDS.has(key) && !PROJECT_IGNORED_FIELDS.has(key)) bad(`Unknown field: ${key}`)
-  }
+  const body = await readJson(ctx.request, BOOK_BODY_LIMIT)
+  checkProjectKeys(body, user, 'must be the signed-in user')
   const templateId = str(body.templateId, 'templateId', 100, { min: 1 })
-  validateProject(body)
+  if (!TEMPLATE_ID_RE.test(templateId)) bad('Invalid templateId')
+  const data = validateProject(body)
+  if ((await ctx.store.countProjects(user.uid)) >= MAX_PROJECTS_PER_USER) {
+    bad(`You can have at most ${MAX_PROJECTS_PER_USER} projects`, 403)
+  }
   const id = newId()
   const now = Date.now()
-  const data: Json = {}
-  for (const k of PROJECT_FIELDS) if (k !== 'templateId' && body[k] !== undefined) data[k] = body[k]
 
-  transaction((db) => {
-    db.prepare('INSERT INTO user_projects (id, user_id, template_id, created_at, updated_at, data) VALUES (?, ?, ?, ?, ?, ?)').run(
-      id, user.uid, templateId, now, now, JSON.stringify(data)
-    )
-    // Usage is counted here and only here: the first (and only) time this project id
-    // is created from a published template owned by someone else.
-    const tpl = getTemplateRow(templateId)
-    if (tpl && tpl.is_published && tpl.creator_id !== user.uid) {
-      const res = db
-        .prepare(
-          `INSERT OR IGNORE INTO template_usage (id, template_id, user_id, creator_id, project_id, ebook_title, used_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(`${user.uid}_${id}`, templateId, user.uid, tpl.creator_id, id, String(data.title ?? ''), now)
-      if (Number(res.changes) > 0) {
-        db.prepare('UPDATE templates SET usage_count = usage_count + 1 WHERE id = ?').run(templateId)
-      }
+  await ctx.store.transaction(async (db) => {
+    await db.insertProject({ id, userId: user.uid, templateId, createdAt: now, updatedAt: now, data })
+    // Usage is counted here and only here: the first time this user starts a project from
+    // a published template owned by someone else. Duplicates and later projects do not count.
+    const tpl = await db.getTemplate(templateId, { lock: true })
+    if (tpl && tpl.isPublished && tpl.creatorId !== user.uid) {
+      const first = await db.insertUsageIfFirst({
+        id: `${user.uid}_${id}`, templateId, userId: user.uid, creatorId: tpl.creatorId, projectId: id,
+        ebookTitle: String(data.title ?? '').slice(0, LIMITS.title), usedAt: now,
+      })
+      if (first) await db.incrementTemplateUsage(templateId)
     }
   })
   return { id }
@@ -665,71 +690,63 @@ route('POST', 'projects', async (ctx) => {
 
 route('PATCH', 'projects/:id', async (ctx) => {
   const user = need(ctx)
-  const body = await readJson(ctx.request, DEFAULT_BODY_LIMIT)
-  const row = ownProject(user, ctx.params.id)
-  for (const key of Object.keys(body)) {
-    if (key === 'userId') {
-      if (body.userId !== user.uid) bad('userId cannot be changed', 403)
-    } else if (!PROJECT_FIELDS.has(key) && !PROJECT_IGNORED_FIELDS.has(key)) bad(`Unknown field: ${key}`)
+  const body = await readJson(ctx.request, BOOK_BODY_LIMIT)
+  checkProjectKeys(body, user, 'cannot be changed')
+  const patch = validateProject(body)
+  let templateId: string | undefined
+  if (body.templateId !== undefined) {
+    templateId = str(body.templateId, 'templateId', 100, { min: 1 })
+    if (!TEMPLATE_ID_RE.test(templateId)) bad('Invalid templateId')
   }
-  validateProject(body)
-  const data = JSON.parse(row.data as string) as Json
-  for (const k of PROJECT_FIELDS) if (k !== 'templateId' && body[k] !== undefined) data[k] = body[k]
-  const templateId = typeof body.templateId === 'string' && body.templateId ? body.templateId.slice(0, 100) : row.template_id
-  getDb()
-    .prepare('UPDATE user_projects SET template_id = ?, updated_at = ?, data = ? WHERE id = ?')
-    .run(templateId as string, Date.now(), JSON.stringify(data), ctx.params.id)
+  await ctx.store.transaction(async (db) => {
+    const p = await ownProject(db, user, ctx.params.id)
+    await db.updateProject(ctx.params.id, { templateId: templateId ?? p.templateId, updatedAt: Date.now(), data: { ...p.data, ...patch } })
+  })
   return { ok: true }
 })
 
-route('DELETE', 'projects/:id', (ctx) => {
-  ownProject(need(ctx), ctx.params.id)
+route('DELETE', 'projects/:id', async (ctx) => {
+  await ownProject(ctx.store, need(ctx), ctx.params.id)
   // Usage logs are kept so creator statistics stay accurate
-  getDb().prepare('DELETE FROM user_projects WHERE id = ?').run(ctx.params.id)
+  await ctx.store.deleteProject(ctx.params.id)
   return { ok: true }
 })
 
 // ----- Drafts -----
-route('GET', 'drafts/me', (ctx) => {
-  const row = getDb().prepare('SELECT ebook FROM user_drafts WHERE user_id = ?').get(need(ctx).uid) as Row | undefined
-  return { ebook: row ? JSON.parse(row.ebook as string) : null }
-})
+route('GET', 'drafts/me', async (ctx) => ({ ebook: await ctx.store.getDraft(need(ctx).uid) }))
 
 route('PUT', 'drafts/me', async (ctx) => {
   const user = need(ctx)
-  const body = await readJson(ctx.request, DEFAULT_BODY_LIMIT)
+  const body = await readJson(ctx.request, BOOK_BODY_LIMIT)
   if (!isObject(body.ebook)) bad('ebook is required')
-  getDb()
-    .prepare(
-      `INSERT INTO user_drafts (user_id, ebook, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(user_id) DO UPDATE SET ebook = excluded.ebook, updated_at = excluded.updated_at`
-    )
-    .run(user.uid, JSON.stringify(body.ebook), Date.now())
+  const e = body.ebook
+  const ebook: Json = {
+    title: str(e.title ?? '', 'ebook.title', LIMITS.title),
+    author: str(e.author ?? '', 'ebook.author', LIMITS.author),
+    subtitle: str(e.subtitle ?? '', 'ebook.subtitle', LIMITS.subtitle),
+    chapters: chapters(e.chapters, 'ebook.chapters'),
+  }
+  if (e.templateId !== undefined) {
+    const templateId = str(e.templateId, 'ebook.templateId', 100)
+    if (templateId && !TEMPLATE_ID_RE.test(templateId)) bad('Invalid templateId')
+    ebook.templateId = templateId
+  }
+  await ctx.store.upsertDraft(user.uid, ebook, Date.now())
   return { ok: true }
 })
 
-route('DELETE', 'drafts/me', (ctx) => {
-  getDb().prepare('DELETE FROM user_drafts WHERE user_id = ?').run(need(ctx).uid)
+route('DELETE', 'drafts/me', async (ctx) => {
+  await ctx.store.deleteDraft(need(ctx).uid)
   return { ok: true }
 })
 
 // ----- Suggestions -----
-route('GET', 'suggestions/pending-counts', (ctx) => {
-  const rows = getDb()
-    .prepare("SELECT template_id, COUNT(*) AS n FROM suggestions WHERE creator_id = ? AND status = 'pending' GROUP BY template_id")
-    .all(need(ctx).uid) as Row[]
-  const counts: Record<string, number> = {}
-  for (const r of rows) counts[r.template_id as string] = Number(r.n)
-  return { counts }
-})
+route('GET', 'suggestions/pending-counts', async (ctx) => ({ counts: await ctx.store.pendingSuggestionCounts(need(ctx).uid) }))
 
-route('GET', 'templates/:id/suggestions', (ctx) => {
+route('GET', 'templates/:id/suggestions', async (ctx) => {
   const user = need(ctx)
-  const column = ctx.query.get('as') === 'creator' ? 'creator_id' : 'suggested_by'
-  const rows = getDb()
-    .prepare(`SELECT * FROM suggestions WHERE template_id = ? AND ${column} = ? ORDER BY created_at DESC`)
-    .all(ctx.params.id, user.uid) as Row[]
-  return { suggestions: rows.map(toSuggestion) }
+  const by = ctx.query.get('as') === 'creator' ? 'creator' : 'suggester'
+  return { suggestions: (await ctx.store.listSuggestions(ctx.params.id, by, user.uid)).map(toSuggestion) }
 })
 
 route('POST', 'templates/:id/suggestions', async (ctx) => {
@@ -746,20 +763,19 @@ route('POST', 'templates/:id/suggestions', async (ctx) => {
     if (error instanceof HttpError) throw error
     bad(error instanceof Error ? error.message : 'Invalid suggestion')
   }
-  const tpl = getTemplateRow(ctx.params.id)
-  if (!tpl || !tpl.is_published) bad('Template not found', 404)
-  if (tpl.creator_id === user.uid) bad('You cannot suggest changes to your own template', 403)
+  const tpl = await ctx.store.getTemplate(ctx.params.id)
+  if (!tpl || !tpl.isPublished) bad('Template not found', 404)
+  if (tpl.creatorId === user.uid) bad('You cannot suggest changes to your own template', 403)
+  if ((await ctx.store.countPendingSuggestionsBy(tpl.id, user.uid)) >= MAX_PENDING_SUGGESTIONS_PER_TEMPLATE) {
+    bad(`You already have ${MAX_PENDING_SUGGESTIONS_PER_TEMPLATE} pending suggestions for this template`, 429)
+  }
   const patch = sanitizePatch(body.patch)
   const id = newId()
-  getDb()
-    .prepare(
-      `INSERT INTO suggestions (id, template_id, suggested_by, suggested_by_name, creator_id, title, description, changes, patch, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
-    )
-    .run(
-      id, ctx.params.id, user.uid, user.displayName || 'Anonymous', tpl.creator_id,
-      input.title, input.description, input.changes, isEmptyPatch(patch) ? null : JSON.stringify(patch), Date.now()
-    )
+  await ctx.store.insertSuggestion({
+    id, templateId: tpl.id, suggestedBy: user.uid, suggestedByName: user.displayName || 'Anonymous', creatorId: tpl.creatorId,
+    title: input.title, description: input.description, changes: input.changes,
+    patch: isEmptyPatch(patch) ? null : (patch as Json), status: 'pending', createdAt: Date.now(), resolvedAt: null,
+  })
   return { id }
 })
 
@@ -768,51 +784,61 @@ route('POST', 'templates/:id/suggestions/:sid/resolve', async (ctx) => {
   const body = await readJson(ctx.request, AUTH_BODY_LIMIT)
   if (typeof body.approve !== 'boolean') bad('approve must be a boolean')
   const approve = body.approve
-  transaction((db) => {
-    const sug = db.prepare('SELECT * FROM suggestions WHERE id = ? AND template_id = ?').get(ctx.params.sid, ctx.params.id) as Row | undefined
-    if (!sug || (sug.creator_id !== user.uid && sug.suggested_by !== user.uid)) bad('Suggestion not found', 404)
-    if (sug.creator_id !== user.uid) bad('Only the template creator can resolve suggestions', 403)
+  await ctx.store.transaction(async (db) => {
+    const sug = await db.getSuggestion(ctx.params.sid, ctx.params.id, { lock: true })
+    if (!sug || (sug.creatorId !== user.uid && sug.suggestedBy !== user.uid)) bad('Suggestion not found', 404)
+    if (sug.creatorId !== user.uid) bad('Only the template creator can resolve suggestions', 403)
     if (sug.status !== 'pending') bad('Suggestion was already resolved', 409)
     const now = Date.now()
     if (approve && sug.patch) {
-      const patch = sanitizePatch(JSON.parse(sug.patch as string))
+      const patch = sanitizePatch(sug.patch)
       if (!isEmptyPatch(patch)) {
-        const tpl = getTemplateRow(ctx.params.id)
+        const tpl = await db.getTemplate(ctx.params.id, { lock: true })
         if (!tpl) bad('Template not found', 404)
-        const merged = toTemplate(tpl) as Json
+        const merged: Json = { ...tpl.data }
         const { fonts, ...rest } = patch
         Object.assign(merged, rest)
         if (fonts) {
           const cur = merged.fonts as { heading: string; body: string }
           merged.fonts = { heading: fonts.heading ?? cur.heading, body: fonts.body ?? cur.body }
         }
-        writeTemplate(db, ctx.params.id, merged, { isPublished: !!tpl.is_published, version: (tpl.version as number) + 1 })
+        await db.updateTemplate(ctx.params.id, {
+          isPublished: tpl.isPublished, revenuePercentage: tpl.revenuePercentage, version: tpl.version + 1, updatedAt: now, data: merged,
+        })
       }
     }
-    db.prepare('UPDATE suggestions SET status = ?, resolved_at = ? WHERE id = ?').run(approve ? 'approved' : 'rejected', now, sug.id)
+    await db.setSuggestionStatus(sug.id, approve ? 'approved' : 'rejected', now)
   })
   return { ok: true }
 })
 
-route('DELETE', 'templates/:id/suggestions/:sid', (ctx) => {
+route('DELETE', 'templates/:id/suggestions/:sid', async (ctx) => {
   const user = need(ctx)
-  transaction((db) => {
-    const sug = db.prepare('SELECT * FROM suggestions WHERE id = ? AND template_id = ?').get(ctx.params.sid, ctx.params.id) as Row | undefined
-    if (!sug || (sug.creator_id !== user.uid && sug.suggested_by !== user.uid)) bad('Suggestion not found', 404)
-    if (sug.suggested_by !== user.uid) bad('Only the suggester can withdraw a suggestion', 403)
+  await ctx.store.transaction(async (db) => {
+    const sug = await db.getSuggestion(ctx.params.sid, ctx.params.id, { lock: true })
+    if (!sug || (sug.creatorId !== user.uid && sug.suggestedBy !== user.uid)) bad('Suggestion not found', 404)
+    if (sug.suggestedBy !== user.uid) bad('Only the suggester can withdraw a suggestion', 403)
     if (sug.status !== 'pending') bad('Only pending suggestions can be withdrawn', 403)
-    db.prepare('DELETE FROM suggestions WHERE id = ?').run(sug.id)
+    await db.deleteSuggestion(sug.id)
   })
   return { ok: true }
 })
+
+/** Method and path pattern of every route (used by the security tests). */
+export function routeList(): Array<{ method: string; path: string }> {
+  return routes.map((r) => ({ method: r.method, path: r.pattern.join('/') }))
+}
 
 // ===== Dispatcher =====
 function safeDecode(value: string): string {
+  let decoded: string
   try {
-    return decodeURIComponent(value)
+    decoded = decodeURIComponent(value)
   } catch {
     throw new HttpError(400, 'Malformed path encoding', 'bad-request')
   }
+  if (decoded.length > 200 || /[\u0000-\u001f/\\]/.test(decoded)) throw new HttpError(400, 'Invalid id', 'bad-request')
+  return decoded
 }
 
 function match(pattern: string[], segments: string[]): Record<string, string> | null {
@@ -856,10 +882,13 @@ export async function handleBackendRequest(request: Request): Promise<Response> 
     if (MUTATING_METHODS.has(method)) {
       if (!checkOrigin(request)) throw new HttpError(403, 'Bad origin', 'bad-origin')
       if (!checkCsrf(request)) throw new HttpError(403, 'Missing or invalid CSRF token', 'csrf')
+      const type = request.headers.get('content-type')
+      if (type && !/^application\/json\b/i.test(type)) throw new HttpError(415, 'Content-Type must be application/json')
     }
 
-    const session = findSession(request)
-    const ctx: Ctx = { request, params: found.params as Record<string, string>, query: url.searchParams, user: session?.user ?? null, cookies }
+    const store = getStore()
+    const session = await findSession(store, request)
+    const ctx: Ctx = { request, params: found.params as Record<string, string>, query: url.searchParams, user: session?.user ?? null, cookies, store }
     if (MUTATING_METHODS.has(method) && ctx.user) limitOrThrow(`write:${ctx.user.uid}`, WRITE_LIMIT)
 
     const result = await found.r.handler(ctx)
@@ -868,6 +897,7 @@ export async function handleBackendRequest(request: Request): Promise<Response> 
     if (error instanceof HttpError) {
       return respond({ error: { code: error.code ?? `http-${error.status}`, message: error.message } }, error.status, cookies, error.headers)
     }
+    // Never echo internal error text (SQL, file paths) to the client
     console.error('[custom-backend] unhandled error:', error instanceof Error ? error.message : 'unknown')
     return respond({ error: { code: 'internal', message: 'Internal server error' } }, 500, [])
   }

@@ -2,18 +2,23 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { Search, SearchX } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
 import { templates as builtinTemplates } from '@/lib/templates'
 import { getTemplatesLibrary } from '@/lib/firestore'
 import type { Template } from '@/lib/types'
 import TemplateCard from '@/components/template-card'
+import AppHeader from '@/components/app/app-header'
+import AppFooter from '@/components/app/app-footer'
+import PageHeader from '@/components/app/page-header'
+import EmptyState from '@/components/app/empty-state'
+import Notice from '@/components/app/notice'
+import { CardGridSkeleton } from '@/components/app/skeletons'
 import { Button } from '@/components/ui/button'
 
 type Sort = 'popular' | 'newest' | 'name'
 
 export default function LibraryPage() {
-  const router = useRouter()
   const { isAuthenticated, loading: authLoading } = useAuth()
   const [community, setCommunity] = useState<Template[]>([])
   const [loading, setLoading] = useState(false)
@@ -46,17 +51,20 @@ export default function LibraryPage() {
 
   const all = useMemo(() => [...builtinTemplates, ...community], [community])
   const categories = useMemo(() => ['All', ...Array.from(new Set(all.map((t) => t.category))).sort()], [all])
+  const communityIds = useMemo(() => new Set(community.map((t) => t.id)), [community])
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const communityIds = new Set(community.map((t) => t.id))
     const filtered = all.filter((t) => {
       if (category !== 'All' && t.category !== category) return false
       if (!q) return true
-      const tags = communityIds.has(t.id) ? (t as Template).tags || [] : []
+      const isCommunity = communityIds.has(t.id)
+      const tags = isCommunity ? (t as Template).tags || [] : []
+      const creator = isCommunity ? (t as Template).creatorName || '' : 'built-in'
       return (
         t.name.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
+        creator.toLowerCase().includes(q) ||
         tags.some((tag) => tag.toLowerCase().includes(q))
       )
     })
@@ -67,103 +75,135 @@ export default function LibraryPage() {
       if (sort === 'newest') return created(b) - created(a)
       return uses(b) - uses(a)
     })
-  }, [all, community, search, category, sort])
+  }, [all, communityIds, search, category, sort])
 
-  const communityIds = new Set(community.map((t) => t.id))
+  const filtersActive = search.trim() !== '' || category !== 'All'
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-border">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
-          <Link href="/" className="text-lg font-bold text-foreground hover:text-accent">
-            eBook Generator
-          </Link>
-          <nav className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {isAuthenticated ? (
-              <Button variant="outline" className="bg-transparent" onClick={() => router.push('/dashboard')}>
-                Dashboard
-              </Button>
-            ) : (
-              <>
-                <Button variant="outline" className="bg-transparent" onClick={() => router.push('/login?redirect=%2Flibrary')}>
-                  Sign In
-                </Button>
-                <Button className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => router.push('/signup?redirect=%2Flibrary')}>
-                  Create Account
-                </Button>
-              </>
-            )}
-          </nav>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-background">
+      <AppHeader />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
-        <h1 className="text-3xl font-bold text-foreground">Template library</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Use any template for your own book. Templates made by other users can be used but not edited or
-          republished by you. If you have an idea for improvement, send the creator a suggestion.
+      <main id="main" className="mx-auto w-full max-w-content flex-1 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+        <PageHeader
+          eyebrow="Library"
+          title="Template library"
+          description={
+            <p>
+              Use any template for your own book. Community templates can be used but only edited by their creator; send
+              them a suggestion if you have an idea.
+            </p>
+          }
+        />
+
+        {/* Filters */}
+        <div className="sticky top-16 z-20 -mx-4 mt-8 border-y border-border bg-background/90 px-4 py-3 backdrop-blur-md sm:mx-0 sm:rounded-lg sm:border sm:px-3">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+            <div className="relative">
+              <label htmlFor="library-search" className="sr-only">Search templates</label>
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                id="library-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by name, creator, description or tag"
+                aria-label="Search templates"
+                className="field-control pl-10"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:contents">
+              <div>
+                <label htmlFor="library-category" className="sr-only">Category</label>
+                <select id="library-category" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" className="field-control sm:w-44">
+                  {categories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="library-sort" className="sr-only">Sort by</label>
+                <select id="library-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort by" className="field-control sm:w-40">
+                  <option value="popular">Most used</option>
+                  <option value="newest">Newest</option>
+                  <option value="name">Name</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 space-y-3">
+          {!authLoading && !isAuthenticated && (
+            <Notice
+              action={
+                <Link href="/login?redirect=%2Flibrary" className="link-primary inline-flex min-h-11 shrink-0 items-center text-sm sm:min-h-0">
+                  Sign in
+                </Link>
+              }
+            >
+              Showing built-in templates. Sign in to see templates published by the community.
+            </Notice>
+          )}
+          {loadError && (
+            <Notice tone="error" role="alert">
+              {loadError}
+            </Notice>
+          )}
+        </div>
+
+        <p className="mt-6 text-sm text-muted-foreground" aria-live="polite">
+          {visible.length} {visible.length === 1 ? 'template' : 'templates'}
+          {category !== 'All' ? ` in ${category}` : ''}
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, description or tag"
-            aria-label="Search templates"
-            className="w-full max-w-xs rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-          />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            aria-label="Category"
-            className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground"
-          >
-            {categories.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            aria-label="Sort by"
-            className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground"
-          >
-            <option value="popular">Most used</option>
-            <option value="newest">Newest</option>
-            <option value="name">Name</option>
-          </select>
+        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-6">
+          {visible.map((template) => {
+            const isCommunity = communityIds.has(template.id)
+            const tpl = template as Template
+            return (
+              <TemplateCard
+                key={template.id}
+                template={template}
+                href={`/library/${template.id}`}
+                cta="View details"
+                creatorName={isCommunity ? tpl.creatorName || 'Anonymous' : undefined}
+                usageCount={isCommunity ? tpl.usageCount || 0 : undefined}
+              />
+            )
+          })}
         </div>
 
-        {!authLoading && !isAuthenticated && (
-          <div className="mt-6 rounded-lg border border-accent/30 bg-accent/5 p-4 text-sm text-muted-foreground">
-            Showing built-in templates. Sign in to see templates published by the community.
+        {loading && (
+          <div className="mt-10">
+            <p className="mb-4 text-sm font-medium text-muted-foreground">Loading community templates...</p>
+            <CardGridSkeleton count={4} label="Loading community templates" />
           </div>
         )}
-        {loadError && (
-          <div className="mt-6 rounded-lg bg-destructive/10 p-4 text-sm text-destructive" role="alert">
-            {loadError}
-          </div>
-        )}
-        {loading && <p className="mt-6 text-sm text-muted-foreground">Loading community templates...</p>}
-
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((template) => (
-            <div key={template.id} className="relative">
-              <TemplateCard template={template} onSelect={(t) => router.push(`/library/${t.id}`)} />
-              {communityIds.has(template.id) && (
-                <span className="pointer-events-none absolute right-3 top-3 z-20 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white">
-                  Community | {(template as Template).usageCount || 0} uses
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
 
         {visible.length === 0 && (
-          <p className="py-16 text-center text-sm text-muted-foreground">No templates match your search.</p>
+          <EmptyState
+            className="mt-4"
+            icon={<SearchX />}
+            title="No templates match your search."
+            description="Try a different word, or clear the filters to see every template."
+            actions={
+              filtersActive && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('')
+                    setCategory('All')
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )
+            }
+          />
         )}
       </main>
+
+      <AppFooter />
     </div>
   )
 }

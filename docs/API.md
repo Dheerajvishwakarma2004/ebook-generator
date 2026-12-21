@@ -1,6 +1,16 @@
-# API: compile-ebook
+# API: compile-ebook and export
 
-`POST /api/compile-ebook` turns an ebook into one self-contained HTML document sized 6 x 9 in, ready to print or save as PDF from the browser. It needs no authentication and touches no database.
+`POST /api/compile-ebook` turns an ebook into one self-contained HTML document sized 6 x 9 in, ready to print or save as PDF from the browser. It answers `{ "html": "..." }` and is used by the editor preview.
+
+`POST /api/export` takes the same body plus `"format": "epub"` or `"format": "html"` and answers the file as an attachment (`Content-Disposition: attachment; filename="<title-slug>.epub|html"`). EPUB files are EPUB 3 (with an EPUB 2 NCX for older readers) and pass epubcheck 5.1.0. PDF is produced by the browser print dialog on the compiled HTML.
+
+Both routes need no authentication and store nothing. Limits shared by both:
+
+| Limit | Value | Answer |
+| --- | --- | --- |
+| Body size | 4 MB, enforced while streaming | 413 |
+| Content type | `application/json` only | 415 |
+| Rate | 60 requests per minute per session (or per address behind `CUSTOM_TRUST_PROXY`), 600 per minute in total per server process | 429 with `Retry-After` |
 
 ## Request
 

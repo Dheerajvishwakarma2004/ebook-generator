@@ -1,25 +1,25 @@
-import React from "react"
+import React from 'react'
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
 import { AuthProvider } from '@/lib/auth-context'
-
 import { Toaster } from '@/components/ui/sonner'
+import { COVER_FONTS_HREF, fontVariables } from './fonts'
 
 import './globals.css'
-
-const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans', display: 'swap' })
-const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' })
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#09090b',
+  themeColor: '#FBFAF7',
 }
 
 export const metadata: Metadata = {
-  title: 'No-Code eBook Generator',
-  description: 'Create professionally typeset ebooks with a clean, structured editor',
-  }
+  title: {
+    default: 'eBook Generator: write a book, download EPUB, PDF and HTML',
+    template: '%s | eBook Generator',
+  },
+  description:
+    'Pick a professionally designed template, write in chapters and download a print-ready PDF, an EPUB 3 file or HTML.',
+}
 
 export default function RootLayout({
   children,
@@ -27,11 +27,22 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
-      <body className="font-sans antialiased">
+    <html lang="en" className={fontVariables}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href={COVER_FONTS_HREF} />
+      </head>
+      <body className="min-h-screen font-sans antialiased">
+        <a
+          href="#main"
+          className="sr-only z-[100] rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        >
+          Skip to content
+        </a>
         <AuthProvider>
-          <Toaster />
           {children}
+          <Toaster theme="light" position="bottom-center" closeButton />
         </AuthProvider>
       </body>
     </html>

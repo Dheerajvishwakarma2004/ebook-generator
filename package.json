@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-ebook-rules \"vitest run --config vitest.rules.config.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-ebook-rules \"vitest run --config vitest.rules.config.mjs\"",
+    "check:firebase": "node scripts/check-firebase.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
@@ -51,6 +52,7 @@
     "lucide-react": "^0.544.0",
     "next": "16.1.6",
     "next-themes": "^0.4.6",
+    "pg": "^8.23.1",
     "react": "^19",
     "react-day-picker": "8.10.1",
     "react-dom": "^19",
@@ -64,9 +66,11 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.66.0",
     "@types/node": "^22",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9.39.5",
