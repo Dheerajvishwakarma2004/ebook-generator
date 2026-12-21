@@ -8,11 +8,20 @@ import { resolveTemplate, startProjectFromTemplate, type ResolvedTemplate } from
 import { createSuggestion, getMySuggestions } from '@/lib/firestore'
 import { COVER_STYLES } from '@/lib/compile-validate'
 import type { Template, TemplateSuggestion } from '@/lib/types'
+import { ChevronLeft, Lock, SearchX } from 'lucide-react'
 import TemplatePreview from '@/components/template-preview'
+import AppHeader from '@/components/app/app-header'
+import AppFooter from '@/components/app/app-footer'
+import EmptyState from '@/components/app/empty-state'
+import Notice from '@/components/app/notice'
+import { PageSkeleton } from '@/components/app/skeletons'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { uiFontFamily } from '@/lib/cover-fonts'
 
-const inputClass =
-  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20'
+const SOURCE_LABEL: Record<string, string> = { latex: 'LaTeX', ai: 'Document import' }
+const STATUS_TONE = { pending: 'warning', approved: 'success', rejected: 'secondary' } as const
+const fontName = (stack?: string) => (stack || 'Georgia').split(',')[0].replace(/['"]/g, '').trim()
 
 export default function LibraryDetailPage() {
   const router = useRouter()
@@ -132,151 +141,195 @@ export default function LibraryDetailPage() {
   }
 
   if (authLoading || state === 'loading') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
-      </div>
-    )
+    return <PageSkeleton label="Loading template" />
   }
 
   if (state !== 'ready' || !resolved || !tpl) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="max-w-md rounded-lg border border-border bg-card p-6 text-center">
-          <p className="text-sm text-foreground">
-            {state === 'signin' ? 'Sign in to view community templates.' : 'This template was not found or is not published.'}
-          </p>
-          <div className="mt-4 flex justify-center gap-3">
-            {state === 'signin' && (
-              <Button onClick={() => router.push(`/login?redirect=${encodeURIComponent(`/library/${id}`)}`)}>Sign in</Button>
-            )}
-            <Button variant="outline" className="bg-transparent" onClick={() => router.push('/library')}>
-              Back to library
-            </Button>
-          </div>
-        </div>
+      <div className="flex min-h-screen flex-col bg-background">
+        <AppHeader />
+        <main id="main" className="mx-auto flex w-full max-w-content flex-1 items-center px-4 py-16 sm:px-6 lg:px-8">
+          <EmptyState
+            className="w-full"
+            icon={state === 'signin' ? <Lock /> : <SearchX />}
+            title={state === 'signin' ? 'Sign in to view community templates.' : 'This template was not found or is not published.'}
+            description={
+              state === 'signin'
+                ? 'Templates made by other writers are visible to signed-in members.'
+                : 'It may have been unpublished by its creator. The library has plenty of others.'
+            }
+            actions={
+              <>
+                {state === 'signin' && (
+                  <Button onClick={() => router.push(`/login?redirect=${encodeURIComponent(`/library/${id}`)}`)}>Sign in</Button>
+                )}
+                <Button variant="outline" onClick={() => router.push('/library')}>
+                  Back to library
+                </Button>
+              </>
+            }
+          />
+        </main>
+        <AppFooter />
       </div>
     )
   }
 
+  const meta: Array<[string, React.ReactNode]> = [
+    ['Category', tpl.category],
+    ['Cover style', <span key="c" className="capitalize">{tpl.coverStyle}</span>],
+    ['Fonts', <span key="f"><span style={{ fontFamily: uiFontFamily(tpl.fonts?.heading) }}>{fontName(tpl.fonts?.heading)}</span> / {fontName(tpl.fonts?.body)}</span>],
+    ['Accent', <span key="a" className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-3.5 w-3.5 rounded-full border border-black/10" style={{ background: tpl.accentColor }} />{tpl.accentColor}</span>],
+    ...(community
+      ? ([
+          ['Uses', String(community.usageCount || 0)],
+          ...(community.source && community.source !== 'builder' ? [['Made with', SOURCE_LABEL[community.source] ?? community.source] as [string, string]] : []),
+        ] as Array<[string, React.ReactNode]>)
+      : ([['Made by', 'Built-in']] as Array<[string, React.ReactNode]>)),
+  ]
+
   return (
-    <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-5xl px-6 py-10">
-        <Link href="/library" className="text-xs font-medium text-muted-foreground hover:text-foreground">
-          &larr; Library
+    <div className="flex min-h-screen flex-col bg-background">
+      <AppHeader />
+      <main id="main" className="mx-auto w-full max-w-content flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
+        <Link href="/library" className="link-quiet -ml-1 px-1">
+          <ChevronLeft aria-hidden="true" className="h-4 w-4" /> Library
         </Link>
 
-        <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_320px]">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">{tpl.name}</h1>
-            <p className="mt-2 text-sm text-muted-foreground">{tpl.description}</p>
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full bg-foreground/10 px-2.5 py-1">{tpl.category}</span>
-              <span className="rounded-full bg-foreground/10 px-2.5 py-1 capitalize">{tpl.coverStyle} cover</span>
-              {community ? (
-                <>
-                  <span className="rounded-full bg-foreground/10 px-2.5 py-1">by {community.creatorName || 'Anonymous'}</span>
-                  <span className="rounded-full bg-foreground/10 px-2.5 py-1">{community.usageCount || 0} uses</span>
-                  {community.source && community.source !== 'builder' && (
-                    <span className="rounded-full bg-foreground/10 px-2.5 py-1 uppercase">{community.source}</span>
-                  )}
-                  {(community.tags || []).map((t) => (
-                    <span key={t} className="rounded-full border border-border px-2.5 py-1">{t}</span>
-                  ))}
-                </>
-              ) : (
-                <span className="rounded-full bg-foreground/10 px-2.5 py-1">Built-in</span>
-              )}
-            </div>
-
-            <div className="mt-6 rounded-xl border border-border bg-card p-4">
-              <TemplatePreview template={tpl} />
-            </div>
+        <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-12">
+          <div className="lg:col-start-1 lg:row-start-1">
+            <p className="type-eyebrow mb-2">{community ? 'Community template' : 'Built-in template'}</p>
+            <h1 className="type-h1 break-words">{tpl.name}</h1>
+            {community && <p className="mt-2 text-sm text-muted-foreground">by {community.creatorName || 'Anonymous'}</p>}
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground">{tpl.description}</p>
+            {community && (community.tags || []).length > 0 && (
+              <ul aria-label="Tags" className="mt-4 flex flex-wrap gap-2">
+                {(community.tags || []).map((t) => (
+                  <li key={t}><Badge variant="outline">{t}</Badge></li>
+                ))}
+              </ul>
+            )}
           </div>
 
-          <aside className="space-y-4">
-            {error && (
-              <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive" role="alert">{error}</div>
-            )}
-            <div className="rounded-lg border border-border bg-card p-5">
-              <Button
-                onClick={handleUse}
-                disabled={starting}
-                className="w-full bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-50"
-              >
+          <section aria-label="Preview" className="surface-card p-4 sm:p-6 lg:col-start-1 lg:row-span-2 lg:row-start-2">
+            <TemplatePreview template={tpl} />
+          </section>
+
+          <aside className="space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+            {error && <Notice tone="error" role="alert">{error}</Notice>}
+            <div className="surface-card p-5 sm:p-6">
+              <Button onClick={handleUse} disabled={starting} size="lg" className="w-full">
                 {starting ? 'Creating project...' : user ? 'Use this template' : 'Sign in to use'}
               </Button>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Creates a project in your account. You can change the text and, in the Layout tab, the position of
-                the cover elements for your own copy.
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                Creates a book in your account with this design and its sample chapters. You can change all the text and
+                move the cover elements in your copy.
               </p>
+              <dl className="mt-5 divide-y divide-border border-t border-border text-sm">
+                {meta.map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between gap-4 py-2.5">
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="text-right font-medium text-foreground">{v}</dd>
+                  </div>
+                ))}
+              </dl>
               {isCreator && (
-                <Link
-                  href={`/template/${resolved.id}/edit`}
-                  className="mt-4 block text-center text-sm font-medium text-accent hover:underline"
-                >
-                  Manage your template
-                </Link>
+                <Button asChild variant="outline" className="mt-4 w-full">
+                  <Link href={`/template/${resolved.id}/edit`}>Manage your template</Link>
+                </Button>
               )}
             </div>
 
             {community && !isCreator && (
-              <div className="rounded-lg border border-border bg-card p-5">
-                <h2 className="text-sm font-semibold text-foreground">Suggest changes</h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Only the creator can edit or publish this template. Your suggestion is applied only if they approve it.
+              <div className="surface-card p-5 sm:p-6">
+                <h2 className="font-serif text-xl font-semibold text-foreground">Suggest changes</h2>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                  Only the creator can edit this template. Your suggestion is applied only if they approve it.
                 </p>
                 {!user ? (
-                  <Button variant="outline" className="mt-3 w-full bg-transparent" onClick={handleUse}>
+                  <Button variant="outline" className="mt-4 w-full" onClick={handleUse}>
                     Sign in to suggest
                   </Button>
                 ) : canSuggest ? (
-                  <form onSubmit={handleSuggest} className="mt-3 space-y-3">
-                    <input className={inputClass} placeholder="Title" value={sTitle} onChange={(e) => setSTitle(e.target.value)} maxLength={100} required />
-                    <textarea className={inputClass} placeholder="What should change and why?" rows={3} value={sDescription} onChange={(e) => setSDescription(e.target.value)} maxLength={1000} required />
-                    <textarea className={inputClass} placeholder="Details (optional)" rows={2} value={sChanges} onChange={(e) => setSChanges(e.target.value)} maxLength={2000} />
-                    <fieldset className="space-y-2 rounded-lg border border-border p-3">
-                      <legend className="px-1 text-xs text-muted-foreground">Optional ready-to-apply changes</legend>
-                      <input className={inputClass} placeholder="New name" value={pName} onChange={(e) => setPName(e.target.value)} maxLength={100} />
-                      <input className={inputClass} placeholder="New description" value={pDescription} onChange={(e) => setPDescription(e.target.value)} maxLength={500} />
-                      <div className="flex items-center gap-2">
-                        <input type="color" aria-label="Accent colour" value={pColor || '#2563eb'} onChange={(e) => setPColor(e.target.value)} className="h-9 w-12 rounded border border-border" />
-                        <span className="text-xs text-muted-foreground">{pColor ? pColor : 'Accent unchanged'}</span>
-                        {pColor && (
-                          <button type="button" className="text-xs underline" onClick={() => setPColor('')}>clear</button>
-                        )}
-                      </div>
-                      <select className={inputClass} value={pCover} onChange={(e) => setPCover(e.target.value)} aria-label="Cover style">
-                        <option value="">Cover style unchanged</option>
-                        {COVER_STYLES.map((c) => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
-                      <input className={inputClass} placeholder="Tags, comma separated" value={pTags} onChange={(e) => setPTags(e.target.value)} />
-                    </fieldset>
+                  <form onSubmit={handleSuggest} className="mt-4 space-y-4">
+                    <div>
+                      <label htmlFor="sg-title" className="field-label">Summary</label>
+                      <input id="sg-title" className="field-control" placeholder="Title" value={sTitle} onChange={(e) => setSTitle(e.target.value)} maxLength={100} required />
+                    </div>
+                    <div>
+                      <label htmlFor="sg-desc" className="field-label">What should change?</label>
+                      <textarea id="sg-desc" className="field-control" placeholder="What should change and why?" rows={3} value={sDescription} onChange={(e) => setSDescription(e.target.value)} maxLength={1000} required />
+                    </div>
+                    <div>
+                      <label htmlFor="sg-details" className="field-label">Details <span className="font-normal text-muted-foreground">(optional)</span></label>
+                      <textarea id="sg-details" className="field-control" placeholder="Details (optional)" rows={2} value={sChanges} onChange={(e) => setSChanges(e.target.value)} maxLength={2000} />
+                    </div>
+                    <details className="group rounded-lg border border-border bg-surface-sunken/60">
+                      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3.5 text-sm font-medium">
+                        Ready-to-apply changes <span className="text-xs font-normal text-muted-foreground group-open:hidden">optional</span>
+                      </summary>
+                      <fieldset className="space-y-3 border-t border-border p-3.5">
+                        <legend className="sr-only">Optional ready-to-apply changes</legend>
+                        <div>
+                          <label htmlFor="sg-name" className="field-label">New name</label>
+                          <input id="sg-name" className="field-control" placeholder="New name" value={pName} onChange={(e) => setPName(e.target.value)} maxLength={100} />
+                        </div>
+                        <div>
+                          <label htmlFor="sg-pdesc" className="field-label">New description</label>
+                          <input id="sg-pdesc" className="field-control" placeholder="New description" value={pDescription} onChange={(e) => setPDescription(e.target.value)} maxLength={500} />
+                        </div>
+                        <div>
+                          <span className="field-label">Accent colour</span>
+                          <div className="flex items-center gap-3">
+                            <input type="color" aria-label="Accent colour" value={pColor || '#2563eb'} onChange={(e) => setPColor(e.target.value)} className="h-11 w-14 cursor-pointer rounded-md border border-input bg-card p-1" />
+                            <span className="text-sm text-muted-foreground">{pColor ? pColor : 'Unchanged'}</span>
+                            {pColor && (
+                              <Button type="button" variant="ghost" size="sm" onClick={() => setPColor('')}>Clear</Button>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <label htmlFor="sg-cover" className="field-label">Cover style</label>
+                          <select id="sg-cover" className="field-control capitalize" value={pCover} onChange={(e) => setPCover(e.target.value)} aria-label="Cover style">
+                            <option value="">Unchanged</option>
+                            {COVER_STYLES.map((c) => (
+                              <option key={c} value={c}>{c}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="sg-tags" className="field-label">Tags</label>
+                          <input id="sg-tags" className="field-control" placeholder="Tags, comma separated" value={pTags} onChange={(e) => setPTags(e.target.value)} />
+                        </div>
+                      </fieldset>
+                    </details>
                     <Button type="submit" disabled={sending} className="w-full">
                       {sending ? 'Sending...' : 'Send suggestion'}
                     </Button>
-                    {sent && <p className="text-xs text-green-400" role="status">{sent}</p>}
+                    {sent && <Notice tone="success" role="status">{sent}</Notice>}
                   </form>
                 ) : (
-                  <p className="mt-3 text-xs text-muted-foreground">Suggestions are only open for published templates.</p>
+                  <p className="mt-3 text-sm text-muted-foreground">Suggestions are only open for published templates.</p>
                 )}
                 {mine.length > 0 && (
-                  <ul className="mt-4 space-y-2 border-t border-border pt-3 text-xs">
-                    {mine.map((s) => (
-                      <li key={s.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate text-foreground">{s.title}</span>
-                        <span className="rounded-full bg-foreground/10 px-2 py-0.5 capitalize">{s.status}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="mt-5 border-t border-border pt-4">
+                    <h3 className="text-sm font-semibold">Your suggestions</h3>
+                    <ul className="mt-2 space-y-2 text-sm">
+                      {mine.map((s) => (
+                        <li key={s.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate text-foreground">{s.title}</span>
+                          <Badge variant={STATUS_TONE[s.status as keyof typeof STATUS_TONE] ?? 'secondary'} className="capitalize">{s.status}</Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </div>
             )}
           </aside>
         </div>
-      </div>
+      </main>
+      <AppFooter />
     </div>
   )
 }
