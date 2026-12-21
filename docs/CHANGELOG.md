@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased: UI redesign (`feature/ui-redesign`)
+
+Design
+- New light "paper and ink" design system: colour, type, radius and shadow tokens in `app/globals.css` and `tailwind.config.ts`, Source Serif 4 headings with Geist for the interface, button and badge variants including a "Coming soon" badge. The old palette was dark-only and pages hard-coded dark-theme colours. See docs/ARCHITECTURE.md#design-system.
+- Shared header with a mobile sheet menu and an account menu, footer, page header, empty states, notices, skeleton loaders and an in-app confirmation dialog replace per-page markup and `window.confirm`.
+- Template covers are drawn in each template's own fonts, accent and cover style (`components/book-cover.tsx`) on the home page, library, dashboard and builder.
+
+Pages
+- Landing page: hero, how it works, template showcase, features, export formats, creator section and a final call to action. Category chips wrap (a select on phones) instead of scrolling sideways. Template cards are links, not buttons.
+- Library: sticky search and filter bar, result count, card grid with creator and usage, empty state with "Clear filters", skeletons while community templates load.
+- Template detail: real preview with Cover/Contents/Chapter 1 switch, details list, labelled suggestion form with optional changes in a collapsible section.
+- Sign in, sign up and onboarding: brand panel, visible labels, three-step progress, selectable role cards with `aria-pressed`.
+- Dashboard: overview (books, chapters, words, published templates), cover thumbnails, clearer actions, empty states, payouts card with a disabled "Withdraw earnings".
+- Editor: chapter outline on wide screens, one tab row (Content, Layout, Preview) on phones and tablets, export menu (EPUB, HTML, PDF), save status in the header, preview scaled to fit phones, "No preview yet" state, downloads confirmed with a toast.
+- Template builder: source cards, stepper with completed state, visual cover-style picker, font samples, round colour swatches, live cover preview. Template management shows the real preview and coloured suggestion statuses.
+- Branded 404 page and a route error boundary.
+
+Tests
+- New `tests/e2e/layout.spec.ts`: mobile menu and account menu navigation, links on template cards, no sideways scrolling, no overflow and 44 px touch targets on every page at 375/768/1280, axe (WCAG 2.1 AA) on every page. `@axe-core/playwright` added as a dev dependency.
+- Existing e2e tests follow the new structure: in-app dialogs instead of native ones, the export menu, the "Add chapter" button, link cards, sign-out from the header menu.
+
 ## Unreleased: functional audit (`feature/functional-audit`)
 
 Product

@@ -8,7 +8,7 @@ Status values:
 - **Partial**: works with a stated limitation.
 - **Future**: deliberately not built in this release.
 
-Test locations: `e2e:` = `tests/e2e/*.spec.ts` (Playwright, Chromium, 375 px and 1280 px, built-in backend), `unit:` = `tests/*.test.ts` (vitest), `rules:` = `tests/rules/firestore.rules.test.ts` (Firestore emulator).
+Test locations: `e2e:` = `tests/e2e/*.spec.ts` (Playwright, Chromium, 375 px and 1280 px projects, some tests also resize to 768 px, built-in backend), `unit:` = `tests/*.test.ts` (vitest), `rules:` = `tests/rules/firestore.rules.test.ts` (Firestore emulator).
 
 ## Accounts and access
 
@@ -101,7 +101,9 @@ Test locations: `e2e:` = `tests/e2e/*.spec.ts` (Playwright, Chromium, 375 px and
 | F-OPS-04 | Firebase config check | `pnpm check:firebase` reports missing/malformed variables, never prints values; `--online` checks the key | Fixed (new) | unit: check-firebase.test. `--online` not run (no live project) |
 | F-OPS-05 | Firestore rules match client | Every client query and write allowed for its owner; indexes declared | Fixed (rules updated, emulator port fixed) | rules: 28 tests; unit: firestore-indexes.test |
 | F-SEC-01 | Security headers | CSP, frame-ancestors, nosniff, Referrer-Policy, X-Frame-Options, no X-Powered-By | Fixed (none before) | e2e: features.spec F-SEC-01; unit: security-audit A11 |
-| F-A11Y-01 | Accessibility basics | Names on all controls, visible focus, tab roles, alerts, no overflow at 375/768/1280 | Working (tabs and alerts fixed) | e2e: ux.spec |
+| F-A11Y-01 | Accessibility basics | Names on all controls, visible focus, tab roles, alerts, no overflow at 375/768/1280, 44 px touch targets on phones, no serious or critical axe (WCAG 2.1 AA) violations | Working (touch targets and axe added in `feature/ui-redesign`) | e2e: ux.spec, layout.spec |
+| F-UI-01 | Site navigation | Shared header on every page except the editor; main links and account menu from 768 px, a sheet menu below; current page marked with `aria-current` | Fixed (pages had different or no headers) | e2e: layout.spec "mobile menu", "desktop header" |
+| F-UI-02 | Confirmation dialogs | Deleting a project, a template or a chapter with text asks in an in-app dialog (was `window.confirm`) | Fixed | e2e: features.spec F-EDIT, F-DASH, F-TPL-05 |
 
 ## Future and dropped
 

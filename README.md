@@ -16,6 +16,14 @@ A web app for writing ebooks from templates and for creating and sharing templat
 
 Some ideas were deliberately not built (payouts, AI generation, full TeX, `.docx`/`.pdf` import, self-service premium purchase). See [docs/PRD.md](docs/PRD.md) for scope and [docs/FEATURE_LIST.md](docs/FEATURE_LIST.md) for the status of every feature and how it was tested.
 
+## Screenshots
+
+| Landing page | Editor |
+| --- | --- |
+| ![Landing page with hero and template covers](docs/screenshots/home.webp) | ![Editor with chapter outline, writing area and typeset preview](docs/screenshots/editor.webp) |
+| **Dashboard** | **Editor on a phone** |
+| ![Dashboard with overview stats and books](docs/screenshots/dashboard.webp) | ![Editor at 375 px with Content, Layout and Preview tabs](docs/screenshots/editor-mobile.webp) |
+
 ## Tech stack
 
 Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui (Radix), Firebase Auth and Firestore or a built-in backend on SQLite (`node:sqlite`) or PostgreSQL (`pg`), vitest, Playwright, ESLint.
