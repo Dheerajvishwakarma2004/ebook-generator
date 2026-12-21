@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { createTemplate } from '@/lib/firestore'
@@ -8,7 +9,17 @@ import { parseLatex, LATEX_SAMPLE, MAX_LATEX_LENGTH } from '@/lib/latex'
 import { importDocument, isAcceptedFile, type ImportedDocument } from '@/lib/document-import'
 import { DEFAULT_REVENUE_SHARE } from '@/lib/revenue'
 import ChapterCard from '@/components/chapter-card'
+import BookCover from '@/components/book-cover'
+import AppHeader from '@/components/app/app-header'
+import AppFooter from '@/components/app/app-footer'
+import PageHeader from '@/components/app/page-header'
+import Notice from '@/components/app/notice'
+import { PageSkeleton } from '@/components/app/skeletons'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { uiFontFamily } from '@/lib/cover-fonts'
+import { cn } from '@/lib/utils'
+import { Check, ChevronLeft, Code2, FileUp, Lock, Palette, Plus, Upload } from 'lucide-react'
 import type { Template, TemplateSource } from '@/lib/types'
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
@@ -33,6 +44,15 @@ const ACCENT_BG: Record<string, string> = {
   '#0891B2': 'from-cyan-950 to-slate-950',
   '#DC2626': 'from-red-950 to-slate-950',
   '#6366F1': 'from-indigo-950 to-slate-950',
+}
+
+function Nav({ back, next }: { back?: React.ReactNode; next: React.ReactNode }) {
+  return (
+  <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+    <div>{back}</div>
+    <div className="flex sm:justify-end">{next}</div>
+  </div>
+)
 }
 
 export default function TemplateBuilderPage() {
@@ -83,7 +103,7 @@ export default function TemplateBuilderPage() {
   }, [authLoading, user, router])
 
   if (authLoading) {
-    return <div className="flex min-h-screen items-center justify-center">Loading...</div>
+    return <PageSkeleton label="Loading template builder" />
   }
 
   if (!user) {
@@ -191,431 +211,425 @@ export default function TemplateBuilderPage() {
     }
   }
 
+  const STEP_LABELS = { info: 'Details', design: 'Design', content: 'Sample content' } as const
+  const steps = ['info', 'design', 'content'] as const
+  const stepIndex = steps.indexOf(step)
+  const previewContent =
+    source === 'latex' && latexResult
+      ? { title: latexResult.title || title, subtitle: latexResult.subtitle || '', author: latexResult.author || author }
+      : { title, subtitle, author }
+  const sources = [
+    { value: 'builder', label: 'Visual builder', icon: Palette, body: 'Choose a cover, fonts and colour, then add sample chapters.' },
+    { value: 'latex', label: 'LaTeX code', icon: Code2, body: 'Paste a LaTeX outline: chapters, sections, emphasis and lists.' },
+    { value: 'ai', label: 'Import a document', icon: FileUp, body: 'Turn a .txt or .md file into a template with a suggested style.', premium: true },
+  ] as const
+
   return (
-    <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground">Create Template</h1>
-          <p className="mt-2 text-muted-foreground">
-            Design a template, then publish it to the library from the next page
-          </p>
-        </div>
+    <div className="flex min-h-screen flex-col bg-background">
+      <AppHeader />
+      <main id="main" className="mx-auto w-full max-w-content flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
+        <Link href="/dashboard" className="link-quiet -ml-1 px-1">
+          <ChevronLeft aria-hidden="true" className="h-4 w-4" /> Dashboard
+        </Link>
+        <PageHeader
+          className="mt-3"
+          title="Create Template"
+          description={<p>Design a template, then publish it to the library from the next page.</p>}
+        />
 
         {/* How the template is authored */}
-        <div className="mb-8" role="group" aria-label="Template source">
-          <div className="flex flex-wrap gap-2">
-            {([
-              ['builder', 'Visual builder'],
-              ['latex', 'LaTeX code'],
-              ['ai', 'Import a document (premium)'],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={source === value}
-                onClick={() => {
-                  setSource(value)
-                  setError('')
-                  // LaTeX has no design step; do not leave the page on a hidden step
-                  if (value === 'latex' && step === 'design') setStep('info')
-                }}
-                className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-                  source === value ? 'bg-foreground text-background' : 'bg-foreground/5 text-muted-foreground hover:bg-foreground/10'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <div className="mt-8 grid gap-3 sm:grid-cols-3" role="group" aria-label="Template source">
+          {sources.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              aria-pressed={source === o.value}
+              onClick={() => {
+                setSource(o.value)
+                setError('')
+                // LaTeX has no design step; do not leave the page on a hidden step
+                if (o.value === 'latex' && step === 'design') setStep('info')
+              }}
+              className={cn(
+                'flex items-start gap-3 rounded-lg border-2 bg-card p-4 text-left transition-colors',
+                source === o.value ? 'border-primary bg-primary-soft/50' : 'border-border hover:border-foreground/25'
+              )}
+            >
+              <span aria-hidden="true" className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-md', source === o.value ? 'bg-primary text-primary-foreground' : 'bg-surface-sunken text-primary')}>
+                <o.icon className="h-[18px] w-[18px]" />
+              </span>
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
+                  {o.label}
+                  {'premium' in o && <Badge variant={isPremium ? 'info' : 'outline'}>{isPremium ? 'Premium' : '(premium)'}</Badge>}
+                </span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.body}</span>
+              </span>
+            </button>
+          ))}
         </div>
 
-        {/* Step Indicator */}
-        {source !== 'latex' && (
-          <nav aria-label="Template builder steps" className="mb-8 flex flex-wrap gap-4">
-            {(['info', 'design', 'content'] as const).map((s, i) => (
-              <div key={s} className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setStep(s)}
-                  aria-label={`Step ${i + 1}: ${s}`}
-                  aria-current={step === s ? 'step' : undefined}
-                  className={`h-10 w-10 rounded-full flex items-center justify-center font-semibold transition-all ${
-                    step === s
-                      ? 'bg-accent text-accent-foreground'
-                      : 'bg-foreground/10 text-foreground'
-                  }`}
-                >
-                  {i + 1}
-                </button>
-                <span className="text-sm font-medium text-foreground capitalize">{s}</span>
-              </div>
-            ))}
-          </nav>
-        )}
-
-        {error && (
-          <div className="mb-6 rounded-lg bg-destructive/10 p-4 text-sm text-destructive" role="alert">
-            {error}
-          </div>
-        )}
-
-        {/* Info Step */}
-        {step === 'info' && (
-          <div className="space-y-6 rounded-xl border border-border bg-card p-6">
-            <div>
-              <label htmlFor="tb-name" className="block text-sm font-semibold text-foreground mb-2">
-                Template Name *
-              </label>
-              <input
-                id="tb-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground focus:border-accent focus:ring-2 focus:ring-accent/20"
-                placeholder="e.g., Professional Novel Template"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="tb-description" className="block text-sm font-semibold text-foreground mb-2">
-                Description *
-              </label>
-              <textarea
-                id="tb-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={4}
-                className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground focus:border-accent focus:ring-2 focus:ring-accent/20"
-                placeholder="Describe your template..."
-              />
-            </div>
-
-            <div>
-              <label htmlFor="tb-category" className="block text-sm font-semibold text-foreground mb-2">
-                Category
-              </label>
-              <select
-                id="tb-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground focus:border-accent focus:ring-2 focus:ring-accent/20"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-
-            {source === 'latex' ? (
-              <Button
-                onClick={() => setStep('content')}
-                className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
-              >
-                Continue to LaTeX
-              </Button>
-            ) : (
-              <Button
-                onClick={() => setStep('design')}
-                className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
-              >
-                Continue to Design
-              </Button>
-            )}
-          </div>
-        )}
-
-        {/* Design Step */}
-        {source !== 'latex' && step === 'design' && (
-          <div className="space-y-6 rounded-xl border border-border bg-card p-6">
-            <div>
-              <p id="tb-cover-label" className="block text-sm font-semibold text-foreground mb-3">
-                Cover Style
-              </p>
-              <div role="group" aria-labelledby="tb-cover-label" className="grid gap-3 sm:grid-cols-2">
-                {COVER_STYLES.map((style) => (
-                  <button
-                    key={style}
-                    type="button"
-                    aria-pressed={coverStyle === style}
-                    onClick={() => setCoverStyle(style)}
-                    className={`rounded-lg border-2 p-3 text-left transition-all capitalize ${
-                      coverStyle === style
-                        ? 'border-accent bg-accent/5'
-                        : 'border-border hover:border-foreground/20'
-                    }`}
-                  >
-                    <p className="font-semibold text-foreground">{style}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="tb-heading-font" className="block text-sm font-semibold text-foreground mb-3">
-                Heading Font
-              </label>
-              <select
-                id="tb-heading-font"
-                value={headingFont}
-                onChange={(e) => setHeadingFont(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground"
-              >
-                {FONTS.heading.map((font) => (
-                  <option key={font} value={font}>
-                    {font.split(',')[0]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="tb-body-font" className="block text-sm font-semibold text-foreground mb-3">
-                Body Font
-              </label>
-              <select
-                id="tb-body-font"
-                value={bodyFont}
-                onChange={(e) => setBodyFont(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground"
-              >
-                {FONTS.body.map((font) => (
-                  <option key={font} value={font}>
-                    {font.split(',')[0]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <p id="tb-accent-label" className="block text-sm font-semibold text-foreground mb-3">
-                Accent Color
-              </p>
-              <div role="group" aria-labelledby="tb-accent-label" className="grid gap-3 grid-cols-8">
-                {COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    aria-label={`Accent color ${color}`}
-                    aria-pressed={accentColor === color}
-                    onClick={() => setAccentColor(color)}
-                    style={{ backgroundColor: color }}
-                    className={`h-10 rounded-lg border-2 transition-all ${
-                      accentColor === color ? 'border-foreground scale-110' : 'border-transparent'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="flex gap-3">
-              <Button
-                onClick={() => setStep('info')}
-                variant="outline"
-                className="flex-1"
-              >
-                Back
-              </Button>
-              <Button
-                onClick={() => setStep('content')}
-                className="flex-1 bg-accent text-accent-foreground hover:bg-accent/90"
-              >
-                Continue
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Content Step */}
-        {step === 'content' && (
-          <div className="space-y-6 rounded-xl border border-border bg-card p-6">
-            {source === 'latex' ? (
-              <div className="space-y-4">
-                <p className="text-xs text-muted-foreground">
-                  Write the sample book in LaTeX. Supported: \title, \author, \subtitle, \chapter, \section,
-                  \textbf, \textit, \emph, itemize and enumerate lists. Commands that read files, run
-                  programs or define macros (such as \input, \write18, \def, \usepackage) are removed. This is a
-                  structure reader, not a TeX engine, so packages and math are not rendered.
-                </p>
-                <textarea
-                  value={latexSource}
-                  onChange={(e) => setLatexSource(e.target.value)}
-                  rows={14}
-                  spellCheck={false}
-                  aria-label="LaTeX code"
-                  maxLength={MAX_LATEX_LENGTH}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-                />
-                {latexResult && latexResult.warnings.length > 0 && (
-                  <ul className="rounded-lg bg-yellow-500/10 p-3 text-xs text-yellow-300">
-                    {latexResult.warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                )}
-                <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Preview ({latexResult?.chapters.length ?? 0} chapters)
-                  </p>
-                  <iframe
-                    title="LaTeX preview"
-                    sandbox=""
-                    srcDoc={`<!doctype html><meta charset="utf-8"><style>body{font-family:Georgia,serif;font-size:14px;line-height:1.6;padding:12px;color:#111}h1{font-size:22px}h2{font-size:18px;margin-top:20px}</style>${latexResult?.html ?? ''}`}
-                    className="h-72 w-full rounded-lg border border-border bg-white"
-                  />
-                </div>
-              </div>
-            ) : (
-              <>
-                {source === 'ai' &&
-                  (isPremium ? (
-                    <div>
-                      <div
-                        onDragOver={(e) => {
-                          e.preventDefault()
-                          setDragOver(true)
-                        }}
-                        onDragLeave={() => setDragOver(false)}
-                        onDrop={(e) => {
-                          e.preventDefault()
-                          setDragOver(false)
-                          const file = e.dataTransfer.files?.[0]
-                          if (file) readFile(file)
-                        }}
-                        onClick={() => fileInput.current?.click()}
-                        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput.current?.click()}
-                        role="button"
-                        tabIndex={0}
-                        className={`cursor-pointer rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
-                          dragOver ? 'border-accent bg-accent/5' : 'border-border hover:border-foreground/30'
-                        }`}
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-10">
+          <div className="min-w-0">
+            {/* Step indicator */}
+            {source !== 'latex' && (
+              <nav aria-label="Template builder steps" className="mb-6">
+                <ol className="flex items-center">
+                  {steps.map((st, i) => (
+                    <li key={st} className={cn('flex items-center', i < steps.length - 1 && 'flex-1')}>
+                      <button
+                        type="button"
+                        onClick={() => setStep(st)}
+                        aria-label={`Step ${i + 1}: ${st}`}
+                        aria-current={step === st ? 'step' : undefined}
+                        className="group flex min-h-11 items-center gap-2.5 rounded-md pr-2"
                       >
-                        <p className="text-sm font-semibold text-foreground">Drop a .txt or .md file here, or click to choose</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Smart import finds the title, author and chapters and suggests a style. It uses fixed rules, not an AI model,
-                          and the file is read in your browser only. Word and PDF files are not supported.
-                        </p>
-                        <input
-                          ref={fileInput}
-                          type="file"
-                          accept=".txt,.md,.markdown,text/plain,text/markdown"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0]
-                            if (file) readFile(file)
-                            e.target.value = ''
-                          }}
-                        />
-                      </div>
-                      {imported && (
-                        <div className="mt-3 rounded-lg bg-accent/5 p-3 text-xs text-foreground">
-                          <p>
-                            Found {imported.chapters.length} chapters. Suggested style: {imported.style.coverStyle} ({imported.style.reasons[0]}).
-                            Review everything below, then continue to Design.
-                          </p>
-                          {imported.warnings.map((w) => (
-                            <p key={w} className="mt-1 text-muted-foreground">{w}</p>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-border bg-foreground/5 p-6 text-center">
-                      <p className="text-sm font-semibold text-foreground">Premium feature</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Creating a template from a dropped document is available to premium accounts. Premium access is
-                        granted by the site team, not self-service. You can still use the visual builder or LaTeX.
+                        <span
+                          className={cn(
+                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors',
+                            step === st
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : i < stepIndex
+                                ? 'border-primary bg-primary-soft text-primary'
+                                : 'border-input bg-card text-muted-foreground group-hover:border-foreground/40'
+                          )}
+                        >
+                          {i < stepIndex ? <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} /> : i + 1}
+                        </span>
+                        <span className={cn('hidden text-sm font-medium sm:inline', step === st ? 'text-foreground' : 'text-muted-foreground')}>
+                          {STEP_LABELS[st]}
+                        </span>
+                      </button>
+                      {i < steps.length - 1 && <span aria-hidden="true" className={cn('mx-2 h-0.5 flex-1 rounded-full', i < stepIndex ? 'bg-primary' : 'bg-border')} />}
+                    </li>
+                  ))}
+                </ol>
+                <p className="mt-2 text-sm font-medium text-foreground sm:hidden">
+                  Step {stepIndex + 1} of 3: {STEP_LABELS[step]}
+                </p>
+              </nav>
+            )}
+
+            {error && (
+              <Notice tone="error" role="alert" className="mb-6">{error}</Notice>
+            )}
+
+            {/* Info Step */}
+            {step === 'info' && (
+              <section aria-labelledby="tb-step-info" className="surface-card space-y-6 p-5 sm:p-8">
+                <div>
+                  <h2 id="tb-step-info" className="font-serif text-2xl font-semibold">Name and describe it</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">This is what writers see in the library.</p>
+                </div>
+                <div>
+                  <label htmlFor="tb-name" className="field-label">Template Name <span aria-hidden="true" className="text-destructive">*</span></label>
+                  <input id="tb-name" type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required className="field-control" placeholder="e.g., Professional Novel Template" />
+                </div>
+                <div>
+                  <label htmlFor="tb-description" className="field-label">Description <span aria-hidden="true" className="text-destructive">*</span></label>
+                  <textarea id="tb-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={500} required className="field-control" placeholder="Describe your template..." />
+                  <p className="field-hint">{description.length}/500 characters</p>
+                </div>
+                <div>
+                  <label htmlFor="tb-category" className="field-label">Category</label>
+                  <select id="tb-category" value={category} onChange={(e) => setCategory(e.target.value)} className="field-control">
+                    {CATEGORIES.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <Nav
+                  next={
+                    source === 'latex' ? (
+                      <Button onClick={() => setStep('content')} className="w-full sm:w-auto">Continue to LaTeX</Button>
+                    ) : (
+                      <Button onClick={() => setStep('design')} className="w-full sm:w-auto">Continue to Design</Button>
+                    )
+                  }
+                />
+              </section>
+            )}
+
+            {/* Design Step */}
+            {source !== 'latex' && step === 'design' && (
+              <section aria-labelledby="tb-step-design" className="surface-card space-y-8 p-5 sm:p-8">
+                <div>
+                  <h2 id="tb-step-design" className="font-serif text-2xl font-semibold">Choose the look</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">The preview updates as you choose.</p>
+                </div>
+                <div>
+                  <p id="tb-cover-label" className="field-label">Cover Style</p>
+                  <div role="group" aria-labelledby="tb-cover-label" className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+                    {COVER_STYLES.map((style) => (
+                      <button
+                        key={style}
+                        type="button"
+                        aria-pressed={coverStyle === style}
+                        onClick={() => setCoverStyle(style)}
+                        className={cn(
+                          'rounded-lg border-2 p-2 text-center transition-colors',
+                          coverStyle === style ? 'border-primary bg-primary-soft/50' : 'border-transparent hover:border-border'
+                        )}
+                      >
+                        <BookCover template={{ coverStyle: style, accentColor, fonts: { heading: headingFont, body: bodyFont } }} title="Aa" subtitle="" author="" />
+                        <span className="mt-2 block text-xs font-medium capitalize text-foreground">{style}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-6 sm:grid-cols-2">
+                  {([
+                    ['tb-heading-font', 'Heading Font', headingFont, setHeadingFont, FONTS.heading, 'Chapter One'],
+                    ['tb-body-font', 'Body Font', bodyFont, setBodyFont, FONTS.body, 'The morning light came in slowly.'],
+                  ] as const).map(([id, label, value, set, options, sample]) => (
+                    <div key={id}>
+                      <label htmlFor={id} className="field-label">{label}</label>
+                      <select id={id} value={value} onChange={(e) => set(e.target.value)} className="field-control">
+                        {options.map((font) => (
+                          <option key={font} value={font}>{font.split(',')[0]}</option>
+                        ))}
+                      </select>
+                      <p className="mt-2 truncate rounded-md bg-surface-sunken px-3 py-2 text-lg text-foreground" style={{ fontFamily: uiFontFamily(value) }}>
+                        {sample}
                       </p>
                     </div>
                   ))}
+                </div>
 
-                {(source === 'builder' || (source === 'ai' && isPremium)) && (
-                  <>
-                    <div>
-                      <label htmlFor="tb-title" className="block text-sm font-semibold text-foreground mb-2">Sample Title</label>
-                      <input
-                        id="tb-title"
-                        type="text"
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        maxLength={200}
-                        className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="tb-author" className="block text-sm font-semibold text-foreground mb-2">Sample Author</label>
-                      <input
-                        id="tb-author"
-                        type="text"
-                        value={author}
-                        onChange={(e) => setAuthor(e.target.value)}
-                        maxLength={200}
-                        className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="tb-subtitle" className="block text-sm font-semibold text-foreground mb-2">Sample Subtitle</label>
-                      <input
-                        id="tb-subtitle"
-                        type="text"
-                        value={subtitle}
-                        onChange={(e) => setSubtitle(e.target.value)}
-                        maxLength={300}
-                        className="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-foreground"
-                      />
-                    </div>
-                    <div>
-                      <div className="mb-2 flex items-center justify-between">
-                        <label className="block text-sm font-semibold text-foreground">Sample chapters</label>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="bg-transparent"
-                          disabled={chapters.length >= 50}
-                          onClick={() =>
-                            setChapters([...chapters, { id: String(Date.now()), title: `Chapter ${chapters.length + 1}`, content: '' }])
-                          }
-                        >
-                          + Add chapter
-                        </Button>
-                      </div>
-                      <div className="space-y-3">
-                        {chapters.map((ch) => (
-                          <ChapterCard
-                            key={ch.id}
-                            chapter={ch}
-                            canRemove={chapters.length > 1}
-                            onTitleChange={(t) => setChapters(chapters.map((c) => (c.id === ch.id ? { ...c, title: t } : c)))}
-                            onContentChange={(t) => setChapters(chapters.map((c) => (c.id === ch.id ? { ...c, content: t } : c)))}
-                            onRemove={() => setChapters(chapters.filter((c) => c.id !== ch.id))}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </>
+                <div>
+                  <p id="tb-accent-label" className="field-label">Accent Color</p>
+                  <div role="group" aria-labelledby="tb-accent-label" className="flex flex-wrap gap-3">
+                    {COLORS.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={`Accent color ${color}`}
+                        aria-pressed={accentColor === color}
+                        onClick={() => setAccentColor(color)}
+                        style={{ backgroundColor: color }}
+                        className={cn(
+                          'flex h-11 w-11 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-card transition-shadow',
+                          accentColor === color ? 'ring-2 ring-foreground' : 'hover:ring-2 hover:ring-border'
+                        )}
+                      >
+                        {accentColor === color && <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <Nav
+                  back={<Button onClick={() => setStep('info')} variant="outline" className="w-full sm:w-auto">Back</Button>}
+                  next={<Button onClick={() => setStep('content')} className="w-full sm:w-auto">Continue</Button>}
+                />
+              </section>
             )}
 
-            <div className="flex gap-3">
-              <Button
-                onClick={() => setStep(source === 'latex' ? 'info' : 'design')}
-                variant="outline"
-                className="flex-1"
-              >
-                Back
-              </Button>
-              <Button
-                onClick={handleCreateTemplate}
-                disabled={loading || (source === 'ai' && !isPremium)}
-                className="flex-1 bg-accent text-accent-foreground hover:bg-accent/90 disabled:opacity-50"
-              >
-                {loading ? 'Creating...' : 'Create Template'}
-              </Button>
-            </div>
+            {/* Content Step */}
+            {step === 'content' && (
+              <section aria-labelledby="tb-step-content" className="surface-card space-y-6 p-5 sm:p-8">
+                <div>
+                  <h2 id="tb-step-content" className="font-serif text-2xl font-semibold">
+                    {source === 'latex' ? 'Write it in LaTeX' : source === 'ai' ? 'Import a document' : 'Add sample content'}
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Writers start from this sample when they use your template.</p>
+                </div>
+                {source === 'latex' ? (
+                  <div className="space-y-4">
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      Supported: \title, \author, \subtitle, \chapter, \section, \textbf, \textit, \emph, itemize and enumerate lists.
+                      Commands that read files, run programs or define macros (such as \input, \write18, \def, \usepackage) are removed.
+                      This is a structure reader, not a TeX engine, so packages and math are not rendered.
+                    </p>
+                    <div className="grid gap-4 xl:grid-cols-2">
+                      <textarea
+                        value={latexSource}
+                        onChange={(e) => setLatexSource(e.target.value)}
+                        rows={16}
+                        spellCheck={false}
+                        aria-label="LaTeX code"
+                        maxLength={MAX_LATEX_LENGTH}
+                        className="field-control min-h-[18rem] font-mono text-[13px] leading-6 sm:text-[13px]"
+                      />
+                      <div>
+                        <p className="mb-2 text-sm font-medium text-foreground">
+                          Preview ({latexResult?.chapters.length ?? 0} chapters)
+                        </p>
+                        <iframe
+                          title="LaTeX preview"
+                          sandbox=""
+                          srcDoc={`<!doctype html><meta charset="utf-8"><style>body{font-family:Georgia,serif;font-size:14px;line-height:1.6;padding:16px;color:#111}h1{font-size:22px}h2{font-size:18px;margin-top:20px}</style>${latexResult?.html ?? ''}`}
+                          className="h-72 w-full rounded-md border border-border bg-white xl:h-[18rem]"
+                        />
+                      </div>
+                    </div>
+                    {latexResult && latexResult.warnings.length > 0 && (
+                      <Notice tone="warning" title="Some commands were skipped">
+                        <ul className="list-disc pl-4">
+                          {latexResult.warnings.map((w) => (
+                            <li key={w}>{w}</li>
+                          ))}
+                        </ul>
+                      </Notice>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    {source === 'ai' &&
+                      (isPremium ? (
+                        <div>
+                          <div
+                            onDragOver={(e) => {
+                              e.preventDefault()
+                              setDragOver(true)
+                            }}
+                            onDragLeave={() => setDragOver(false)}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              setDragOver(false)
+                              const file = e.dataTransfer.files?.[0]
+                              if (file) readFile(file)
+                            }}
+                            onClick={() => fileInput.current?.click()}
+                            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput.current?.click()}
+                            role="button"
+                            tabIndex={0}
+                            className={cn(
+                              'flex cursor-pointer flex-col items-center rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors',
+                              dragOver ? 'border-primary bg-primary-soft' : 'border-input hover:border-primary/50 hover:bg-surface-sunken'
+                            )}
+                          >
+                            <Upload aria-hidden="true" className="h-7 w-7 text-primary" />
+                            <p className="mt-3 text-sm font-semibold text-foreground">Drop a .txt or .md file here, or click to choose</p>
+                            <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
+                              Smart import finds the title, author and chapters and suggests a style. It uses fixed rules, not an AI model,
+                              and the file is read in your browser only. Word and PDF files are not supported.
+                            </p>
+                            <input
+                              ref={fileInput}
+                              type="file"
+                              accept=".txt,.md,.markdown,text/plain,text/markdown"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0]
+                                if (file) readFile(file)
+                                e.target.value = ''
+                              }}
+                            />
+                          </div>
+                          {imported && (
+                            <Notice tone="success" className="mt-3">
+                              <p>
+                                Found {imported.chapters.length} chapters. Suggested style: {imported.style.coverStyle} ({imported.style.reasons[0]}).
+                                Review everything below, then continue to Design.
+                              </p>
+                              {imported.warnings.map((w) => (
+                                <p key={w} className="mt-1 text-muted-foreground">{w}</p>
+                              ))}
+                            </Notice>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center rounded-lg border border-dashed border-input bg-surface-sunken px-6 py-10 text-center">
+                          <Lock aria-hidden="true" className="h-6 w-6 text-primary" />
+                          <p className="mt-3 text-sm font-semibold text-foreground">Premium feature</p>
+                          <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
+                            Creating a template from a dropped document is available to premium accounts. Premium access is
+                            granted by the site team, not self-service. You can still use the visual builder or LaTeX.
+                          </p>
+                        </div>
+                      ))}
+
+                    {(source === 'builder' || (source === 'ai' && isPremium)) && (
+                      <>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="sm:col-span-2">
+                            <label htmlFor="tb-title" className="field-label">Sample Title</label>
+                            <input id="tb-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className="field-control" />
+                          </div>
+                          <div>
+                            <label htmlFor="tb-author" className="field-label">Sample Author</label>
+                            <input id="tb-author" type="text" value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={200} className="field-control" />
+                          </div>
+                          <div>
+                            <label htmlFor="tb-subtitle" className="field-label">Sample Subtitle</label>
+                            <input id="tb-subtitle" type="text" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={300} className="field-control" />
+                          </div>
+                        </div>
+                        <div>
+                          <h3 className="mb-3 text-sm font-semibold text-foreground">Sample chapters</h3>
+                          <div className="space-y-3">
+                            {chapters.map((ch) => (
+                              <ChapterCard
+                                key={ch.id}
+                                chapter={ch}
+                                canRemove={chapters.length > 1}
+                                onTitleChange={(t) => setChapters(chapters.map((c) => (c.id === ch.id ? { ...c, title: t } : c)))}
+                                onContentChange={(t) => setChapters(chapters.map((c) => (c.id === ch.id ? { ...c, content: t } : c)))}
+                                onRemove={() => setChapters(chapters.filter((c) => c.id !== ch.id))}
+                              />
+                            ))}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="mt-3 w-full border-dashed bg-transparent text-muted-foreground hover:text-foreground"
+                            disabled={chapters.length >= 50}
+                            onClick={() =>
+                              setChapters([...chapters, { id: String(Date.now()), title: `Chapter ${chapters.length + 1}`, content: '' }])
+                            }
+                          >
+                            <Plus aria-hidden="true" /> Add chapter
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+
+                <Nav
+                  back={
+                    <Button onClick={() => setStep(source === 'latex' ? 'info' : 'design')} variant="outline" className="w-full sm:w-auto">
+                      Back
+                    </Button>
+                  }
+                  next={
+                    <Button onClick={handleCreateTemplate} disabled={loading || (source === 'ai' && !isPremium)} className="w-full sm:w-auto">
+                      {loading ? 'Creating...' : 'Create Template'}
+                    </Button>
+                  }
+                />
+              </section>
+            )}
           </div>
-        )}
-      </div>
+
+          {/* Live preview */}
+          <aside aria-label="Cover preview" className="order-first lg:order-none">
+            <div className="surface-card flex items-center gap-5 p-4 lg:sticky lg:top-24 lg:flex-col lg:items-stretch lg:p-6">
+              <div className="w-24 shrink-0 sm:w-28 lg:mx-auto lg:w-44">
+                <BookCover
+                  template={{ coverStyle, accentColor, fonts: { heading: headingFont, body: bodyFont } }}
+                  title={previewContent.title}
+                  subtitle={previewContent.subtitle}
+                  author={previewContent.author}
+                />
+              </div>
+              <div className="min-w-0 text-sm">
+                <p className="truncate font-semibold text-foreground">{name.trim() || 'Untitled template'}</p>
+                <p className="text-muted-foreground">{category}</p>
+                <p className="mt-2 text-xs capitalize text-muted-foreground">
+                  {source === 'latex' ? 'LaTeX source' : `${coverStyle} cover · ${headingFont.split(',')[0]}`}
+                </p>
+                <p className="mt-3 hidden text-xs leading-relaxed text-muted-foreground lg:block">
+                  New templates are saved as drafts. You add tags and publish on the next page.
+                </p>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+      <AppFooter />
     </div>
   )
 }
