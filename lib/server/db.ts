@@ -1,5 +1,6 @@
-// SQLite storage for the custom backend, using the built-in node:sqlite module
-// (Node 22.5+ / 24). Server only. The schema is migrated on first use.
+// SQLite connection and schema for the custom backend, using the built-in node:sqlite
+// module (Node 22.5+ / 24). Server only. The schema is migrated on first use.
+// Queries live in lib/server/store/sqlite.ts.
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -91,12 +92,43 @@ const MIGRATIONS: Array<{ version: number; sql: string }> = [
     CREATE INDEX idx_suggestions_creator ON suggestions(creator_id);
     `,
   },
+  {
+    // Usage counts unique users per template (see insertUsageIfFirst)
+    version: 2,
+    sql: `CREATE INDEX IF NOT EXISTS idx_usage_template_user ON template_usage(template_id, user_id);`,
+  },
 ]
 
 const handles = new Map<string, DatabaseSync>()
 
+const DB_EXTENSIONS = ['.db', '.sqlite', '.sqlite3']
+// Directories that Next.js serves or rebuilds: a database there could be downloaded or wiped
+const FORBIDDEN_DIRS = ['public', '.next', 'app', 'node_modules']
+
+/**
+ * Resolves CUSTOM_DB_PATH. Only ':memory:' or a file ending in .db/.sqlite/.sqlite3 is
+ * accepted, never inside a served or build directory of the app. Anything else throws,
+ * so a typo cannot silently create or overwrite an unrelated file.
+ */
+export function resolveDbPath(value: string | undefined, cwd = process.cwd()): string {
+  if (!value) return path.join(cwd, '.data', 'ebook.db')
+  if (value === ':memory:') return value
+  if (value.includes('\0')) throw new Error('CUSTOM_DB_PATH contains a NUL byte')
+  const resolved = path.resolve(cwd, value)
+  if (!DB_EXTENSIONS.includes(path.extname(resolved).toLowerCase())) {
+    throw new Error('CUSTOM_DB_PATH must end in .db, .sqlite or .sqlite3')
+  }
+  for (const dir of FORBIDDEN_DIRS) {
+    const base = path.join(cwd, dir)
+    if (resolved === base || resolved.startsWith(base + path.sep)) {
+      throw new Error(`CUSTOM_DB_PATH must not be inside ${dir}/`)
+    }
+  }
+  return resolved
+}
+
 export function getDbPath(): string {
-  return process.env.CUSTOM_DB_PATH || path.join(process.cwd(), '.data', 'ebook.db')
+  return resolveDbPath(process.env.CUSTOM_DB_PATH)
 }
 
 function migrate(db: DatabaseSync) {
@@ -135,16 +167,3 @@ export function closeDb() {
   handles.clear()
 }
 
-/** Run fn inside one IMMEDIATE transaction (atomic, serialised writes). */
-export function transaction<T>(fn: (db: DatabaseSync) => T): T {
-  const db = getDb()
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const result = fn(db)
-    db.exec('COMMIT')
-    return result
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
-}

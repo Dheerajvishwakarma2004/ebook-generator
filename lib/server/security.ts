@@ -2,36 +2,63 @@
 import crypto from 'node:crypto'
 
 // ===== Passwords (scrypt, random salt, constant-time compare) =====
-const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 }
+// N=2^15, r=8, p=3 is one of the OWASP Password Storage Cheat Sheet scrypt settings
+// (32 MiB, same cost as N=2^17/p=1 with less memory per login). Older hashes made with
+// N=2^14/p=1 still verify and are upgraded on the next successful login (needsRehash).
+// The async scrypt runs on the libuv thread pool, so logins do not block the event loop.
+const SCRYPT = { N: 32768, r: 8, p: 3, keylen: 64 }
+const SCRYPT_MAXMEM = 128 * 1024 * 1024
+// Upper bounds for parameters read back from the database (a tampered row must not
+// be able to make one verification allocate gigabytes)
+const MAX_N = 1 << 20
+const MAX_P = 16
 
-export function hashPassword(password: string): string {
+function scrypt(password: string, salt: Buffer, keylen: number, opts: { N: number; r: number; p: number }): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, { ...opts, maxmem: SCRYPT_MAXMEM }, (err, key) => (err ? reject(err) : resolve(key)))
+  })
+}
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16)
-  const hash = crypto.scryptSync(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p })
+  const hash = await scrypt(password, salt, SCRYPT.keylen, SCRYPT)
   return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), hash.toString('base64')].join('$')
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+function parseHash(stored: string) {
   const parts = stored.split('$')
-  if (parts.length !== 6 || parts[0] !== 'scrypt') return false
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return null
   const [N, r, p] = [Number(parts[1]), Number(parts[2]), Number(parts[3])]
-  if (![N, r, p].every(Number.isInteger)) return false
+  if (![N, r, p].every(Number.isInteger) || N < 2 || N > MAX_N || (N & (N - 1)) !== 0 || r < 1 || r > 32 || p < 1 || p > MAX_P) return null
   const salt = Buffer.from(parts[4], 'base64')
   const expected = Buffer.from(parts[5], 'base64')
-  if (expected.length === 0) return false
+  if (salt.length < 16 || expected.length < 32 || expected.length > 128) return null
+  return { N, r, p, salt, expected }
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const parsed = parseHash(stored)
+  if (!parsed) return false
   let actual: Buffer
   try {
-    actual = crypto.scryptSync(password, salt, expected.length, { N, r, p })
+    actual = await scrypt(password, parsed.salt, parsed.expected.length, parsed)
   } catch {
     return false
   }
-  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+  return actual.length === parsed.expected.length && crypto.timingSafeEqual(actual, parsed.expected)
+}
+
+/** True when the stored hash uses parameters other than the current ones. */
+export function needsRehash(stored: string): boolean {
+  const parsed = parseHash(stored)
+  return !parsed || parsed.N !== SCRYPT.N || parsed.r !== SCRYPT.r || parsed.p !== SCRYPT.p || parsed.expected.length !== SCRYPT.keylen
 }
 
 // A hash of a random password, used to keep login timing equal for unknown emails
-let dummyHash: string | null = null
-export function verifyAgainstDummy(password: string) {
+let dummyHash: Promise<string> | null = null
+export async function verifyAgainstDummy(password: string) {
   dummyHash ??= hashPassword(crypto.randomBytes(16).toString('hex'))
-  verifyPassword(password, dummyHash)
+  await verifyPassword(password, await dummyHash)
 }
 
 // ===== Tokens =====

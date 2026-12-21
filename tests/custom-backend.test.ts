@@ -96,14 +96,15 @@ afterAll(() => {
 })
 
 describe('passwords', () => {
-  it('hashes with a random salt and verifies', () => {
-    const a = hashPassword('secret-pass')
-    const b = hashPassword('secret-pass')
+  it('hashes with a random salt and verifies', async () => {
+    const a = await hashPassword('secret-pass')
+    const b = await hashPassword('secret-pass')
     expect(a).not.toBe(b)
     expect(a).not.toContain('secret-pass')
-    expect(verifyPassword('secret-pass', a)).toBe(true)
-    expect(verifyPassword('wrong', a)).toBe(false)
-    expect(verifyPassword('x', 'garbage')).toBe(false)
+    expect(a.startsWith('scrypt$32768$8$3$')).toBe(true)
+    expect(await verifyPassword('secret-pass', a)).toBe(true)
+    expect(await verifyPassword('wrong', a)).toBe(false)
+    expect(await verifyPassword('x', 'garbage')).toBe(false)
   })
 
   it('never stores the plain password', async () => {
@@ -240,7 +241,7 @@ describe('CSRF, Origin and limits', () => {
     expect(row.n).toBe(0)
   })
 
-  it('does not share one rate-limit bucket between different users without a trusted proxy', async () => {
+  it('does not share one rate-limit bucket between different users without a trusted proxy', { timeout: 30_000 }, async () => {
     const c = await new Client().init()
     // 60 failed logins for different emails would exhaust a shared per-address bucket (50)
     for (let i = 0; i < 60; i++) await c.call('POST', 'auth/login', { email: `u${i}@example.com`, password: 'wrong-pass' })
@@ -314,9 +315,11 @@ describe('authorization: templates', () => {
     expect((await a.c.call('POST', 'templates', tplBody({ creatorId: b.uid }))).status).toBe(403)
     expect((await a.c.call('POST', 'templates', tplBody({ isPublished: true }))).status).toBe(403)
     expect((await a.c.call('POST', 'templates', tplBody({ usageCount: 50 }))).status).toBe(403)
-    expect((await a.c.call('POST', 'templates', tplBody({ revenuePercentage: 71 }))).status).toBe(400)
-    expect((await a.c.call('POST', 'templates', tplBody({ revenuePercentage: -1 }))).status).toBe(400)
-    expect((await a.c.call('POST', 'templates', tplBody({ revenuePercentage: 70 }))).status).toBe(200)
+    // The revenue share is a fixed 30% perk: any other value is mass assignment
+    expect((await a.c.call('POST', 'templates', tplBody({ revenuePercentage: 71 }))).status).toBe(403)
+    expect((await a.c.call('POST', 'templates', tplBody({ revenuePercentage: -1 }))).status).toBe(403)
+    expect((await a.c.call('POST', 'templates', tplBody({ revenuePercentage: 70 }))).status).toBe(403)
+    expect((await a.c.call('POST', 'templates', tplBody({ revenuePercentage: 30 }))).status).toBe(200)
   })
 
   it('validates fonts, accent color and cover style like the rules', async () => {
@@ -342,8 +345,9 @@ describe('authorization: templates', () => {
     expect((await b.c.call('GET', `templates/${id}`)).status).toBe(404)
     expect((await b.c.call('GET', 'templates')).json.templates).toHaveLength(0)
     expect((await a.c.call('GET', 'templates?mine=1')).json.templates).toHaveLength(1)
-    expect((await a.c.call('POST', `templates/${id}/publish`, { revenuePercentage: 40 })).status).toBe(200)
-    expect((await b.c.call('GET', `templates/${id}`)).json).toMatchObject({ isPublished: true, revenuePercentage: 40 })
+    expect((await a.c.call('POST', `templates/${id}/publish`, { revenuePercentage: 40 })).status).toBe(403)
+    expect((await a.c.call('POST', `templates/${id}/publish`, { revenuePercentage: 30 })).status).toBe(200)
+    expect((await b.c.call('GET', `templates/${id}`)).json).toMatchObject({ isPublished: true, revenuePercentage: 30 })
     expect((await b.c.call('GET', 'templates')).json.templates).toHaveLength(1)
     expect((await b.c.call('GET', 'templates?mine=1')).json.templates).toHaveLength(0)
   })
@@ -367,9 +371,10 @@ describe('authorization: templates', () => {
     const { id } = (await a.c.call('POST', 'templates', tplBody())).json
     expect((await a.c.call('PATCH', `templates/${id}`, { creatorId: b.uid })).status).toBe(403)
     expect((await a.c.call('PATCH', `templates/${id}`, { usageCount: 999 })).status).toBe(403)
-    expect((await a.c.call('PATCH', `templates/${id}`, { revenuePercentage: 71 })).status).toBe(400)
+    expect((await a.c.call('PATCH', `templates/${id}`, { revenuePercentage: 71 })).status).toBe(403)
+    expect((await a.c.call('PATCH', `templates/${id}`, { revenuePercentage: 50 })).status).toBe(403)
     expect((await a.c.call('PATCH', `templates/${id}`, { accentColor: 'javascript:1' })).status).toBe(400)
-    expect((await a.c.call('POST', `templates/${id}/publish`, { revenuePercentage: 99 })).status).toBe(400)
+    expect((await a.c.call('POST', `templates/${id}/publish`, { revenuePercentage: 99 })).status).toBe(403)
     // same values are accepted (the client sends full objects)
     expect((await a.c.call('PATCH', `templates/${id}`, { creatorId: a.uid, usageCount: 0, name: 'Renamed' })).status).toBe(200)
     expect((await a.c.call('GET', `templates/${id}`)).json.name).toBe('Renamed')
@@ -424,7 +429,7 @@ describe('authorization: projects, drafts and usage', () => {
     expect((await a.c.call('GET', 'drafts/me')).json.ebook).toBeNull()
   })
 
-  it('counts usage once per project, server side, and never for the creator', async () => {
+  it('counts usage once per user, server side, and never for the creator', async () => {
     const a = await newUser('creator@example.com')
     const b = await newUser('user@example.com')
     const { id: tid } = (await a.c.call('POST', 'templates', tplBody())).json
@@ -435,7 +440,7 @@ describe('authorization: projects, drafts and usage', () => {
     // creator's own use: no count
     await a.c.call('POST', 'projects', projBody({ templateId: tid }))
     expect((await a.c.call('GET', `templates/${tid}`)).json.usageCount).toBe(0)
-    // other user: counted once per project
+    // other user: counted the first time they start a project from it
     const p1 = (await b.c.call('POST', 'projects', projBody({ templateId: tid }))).json.id
     expect((await a.c.call('GET', `templates/${tid}`)).json.usageCount).toBe(1)
     // editing, re-saving, repeated PATCH, and deleting do not change it
@@ -443,14 +448,17 @@ describe('authorization: projects, drafts and usage', () => {
     await b.c.call('PATCH', `projects/${p1}`, { title: 'Edit 2', templateId: tid })
     await b.c.call('DELETE', `projects/${p1}`)
     expect((await a.c.call('GET', `templates/${tid}`)).json.usageCount).toBe(1)
+    // more projects (or duplicates) by the same user do not inflate the count
     await b.c.call('POST', 'projects', projBody({ templateId: tid }))
-    expect((await a.c.call('GET', `templates/${tid}`)).json.usageCount).toBe(2)
-    // a client claiming the builtin source cannot dodge or inflate the count
     await b.c.call('POST', 'projects', projBody({ templateId: tid, templateSource: 'builtin' }))
-    expect((await a.c.call('GET', `templates/${tid}`)).json.usageCount).toBe(3)
+    expect((await a.c.call('GET', `templates/${tid}`)).json.usageCount).toBe(1)
+    // a second user counts
+    const c = await newUser('third@example.com')
+    await c.c.call('POST', 'projects', projBody({ templateId: tid }))
+    expect((await a.c.call('GET', `templates/${tid}`)).json.usageCount).toBe(2)
     const usage = (await a.c.call('GET', `templates/${tid}/usage`)).json.usage
-    expect(usage).toHaveLength(3)
-    expect(new Set(usage.map((u: { id: string }) => u.id)).size).toBe(3)
+    expect(usage).toHaveLength(2)
+    expect(new Set(usage.map((u: { userId: string }) => u.userId)).size).toBe(2)
   })
 
   it('the client cannot bump usage by writing the template', async () => {
