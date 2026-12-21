@@ -7,7 +7,7 @@ import { checkFirebaseEnv, parseDotenv } from '../scripts/firebase-config-check.
 
 const good = `
 NEXT_PUBLIC_BACKEND=firebase
-NEXT_PUBLIC_FIREBASE_API_KEY=AIzaSyA1234567890abcdefghijklmnopqrstuv
+NEXT_PUBLIC_FIREBASE_API_KEY=AIzaFAKE0000000000000000000000000000000
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=my-ebooks.firebaseapp.com
 NEXT_PUBLIC_FIREBASE_PROJECT_ID=my-ebooks
 NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=my-ebooks.appspot.com
@@ -52,7 +52,7 @@ describe('check:firebase', () => {
     const file = path.join(dir, '.env.local')
     fs.writeFileSync(file, good.replace('my-ebooks.firebaseapp.com', 'secret-host.example'))
     const out = execFileSync('node', ['scripts/check-firebase.mjs', '--file', file], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', NODE_ENV: 'test' } })
-    expect(out).not.toContain('AIzaSyA1234567890')
+    expect(out).not.toContain('AIzaFAKE0000')
     expect(out).not.toContain('secret-host')
     expect(out).not.toContain('123456789012')
     expect(out).toContain('Firebase configuration looks valid')
