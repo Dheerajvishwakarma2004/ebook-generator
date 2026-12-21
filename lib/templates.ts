@@ -402,7 +402,7 @@ export const templates: EBookTemplate[] = [
 ]
 
 // ----- Accent contrast -----
-// The app UI is dark (globals.css --card: 240 11% 9%, --background: 240 9% 4%).
+// accentOnDark was used by the former dark UI; the light UI shows accents only on book covers.
 export const DARK_SURFACES = ['#141418', '#09090b'] as const
 export const MIN_CONTRAST = 4.5 // WCAG AA, normal text
 

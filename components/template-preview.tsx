@@ -109,7 +109,7 @@ function buildPageHtml(tpl: EBookTemplate, pageIndex: number): string {
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Inter:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Merriweather:wght@400;700&family=Lora:wght@400;700&family=Nunito:wght@400;700&family=Cormorant+Garamond:wght@400;700&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet"/>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-html{font-size:8pt}
+html{font-size:9.5pt}
 body{font-family:${s.body};color:#1a1a1a;background:#fff;line-height:1.65;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased;margin:0;padding:0}
 .pg{width:100vw;height:100vh;background:#fff;margin:0;padding:0.42in 0.38in 0.35in;position:relative;overflow:hidden}
 

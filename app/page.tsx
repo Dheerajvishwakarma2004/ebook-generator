@@ -29,7 +29,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
 const categories = ['All', ...Array.from(new Set(templates.map((t) => t.category)))]
-const SHOWCASE_COUNT = 8
+const SHOWCASE_COUNT = 12 // fills 2, 3 and 4 column grids evenly
 const byId = (id: string) => templates.find((t) => t.id === id)!
 
 const STEPS = [
