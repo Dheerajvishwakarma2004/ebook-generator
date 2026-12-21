@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-ebook-rules \"vitest run --config vitest.rules.config.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-ebook-rules \"vitest run --config vitest.rules.config.mjs\"",
+    "check:firebase": "node scripts/check-firebase.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

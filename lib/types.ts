@@ -78,12 +78,13 @@ export interface Template {
   version: number // For versioning and updates
 }
 
-// templates/{templateId}/usage/{userId}_{projectId}
+// templates/{templateId}/usage/{userId} (older documents: {userId}_{projectId})
 export interface TemplateUsage {
   id: string
   templateId: string
   userId: string // User who used the template
   creatorId: string // Template creator
+  projectId?: string // First project the user started from the template
   usedAt: number
   ebookTitle: string
 }

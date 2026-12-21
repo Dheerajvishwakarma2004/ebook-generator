@@ -1,4 +1,4 @@
-// Initialize Firebase and export Firestore, Auth, Storage.
+// Initialize Firebase and export Firestore and Auth.
 // Configuration is read from NEXT_PUBLIC_FIREBASE_* environment variables only.
 // See .env.local.example. The app can be built without them; Firebase features
 // fail with a clear error at runtime instead.
@@ -6,7 +6,6 @@ import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 import { getBackend } from '@/lib/backend/provider'
-import { getStorage, connectStorageEmulator } from 'firebase/storage'
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -40,14 +39,13 @@ const app: FirebaseApp = getApps().length
 
 export const auth = getAuth(app)
 export const db = getFirestore(app)
-export const storage = getStorage(app)
 
-// Connect to emulators in development (optional)
+// Connect to the local emulators in development (optional). Ports match firebase.json;
+// start them with: pnpm exec firebase emulators:start --only auth,firestore --project demo-ebook
 if (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_USE_EMULATOR === 'true') {
   try {
-    connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true })
-    connectFirestoreEmulator(db, 'localhost', 8080)
-    connectStorageEmulator(storage, 'localhost', 9199)
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+    connectFirestoreEmulator(db, '127.0.0.1', 8181)
   } catch {
     // Emulators already connected
   }

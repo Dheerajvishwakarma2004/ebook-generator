@@ -7,7 +7,8 @@ service cloud.firestore {
     //   userDrafts/{uid}
     //   userProjects/{projectId}
     //   templates/{templateId}
-    //   templates/{templateId}/usage/{uid}_{projectId}
+    //   templates/{templateId}/usage/{uid}   (one per user: usage counts unique users;
+    //                                          older documents are named {uid}_{projectId})
     //   templates/{templateId}/suggestions/{suggestionId}
     //   revenue/{id}            (server-written only)
 
@@ -28,6 +29,22 @@ service cloud.firestore {
       return d.fonts.heading.matches('^[A-Za-z0-9 ,_-]{1,100}$')
         && d.fonts.body.matches('^[A-Za-z0-9 ,_-]{1,100}$')
         && d.accentColor.matches('^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$');
+    }
+
+    // The creator revenue share is a fixed 30% perk (DEFAULT_REVENUE_SHARE in lib/revenue.ts).
+    // Older templates may hold another value; an update may keep it or move it to 30.
+    function validShareOnCreate() {
+      return request.resource.data.revenuePercentage == 30;
+    }
+    function validShareOnUpdate() {
+      return request.resource.data.revenuePercentage == resource.data.revenuePercentage
+        || request.resource.data.revenuePercentage == 30;
+    }
+
+    // Display name copied onto the template for the library card (profiles are private)
+    function validCreatorName() {
+      return !('creatorName' in request.resource.data)
+        || (request.resource.data.creatorName is string && request.resource.data.creatorName.size() <= 100);
     }
 
     function isOwner(userId) {
@@ -82,9 +99,8 @@ service cloud.firestore {
         && request.resource.data.creatorId == request.auth.uid
         && request.resource.data.isPublished == false
         && request.resource.data.usageCount == 0
-        && request.resource.data.revenuePercentage is number
-        && request.resource.data.revenuePercentage >= 0
-        && request.resource.data.revenuePercentage <= 70
+        && validShareOnCreate()
+        && validCreatorName()
         && validStyle()
         && isAllowedSource();
 
@@ -93,24 +109,22 @@ service cloud.firestore {
         && resource.data.creatorId == request.auth.uid
         && request.resource.data.creatorId == resource.data.creatorId
         && request.resource.data.usageCount == resource.data.usageCount
-        && request.resource.data.revenuePercentage is number
-        && request.resource.data.revenuePercentage >= 0
-        && request.resource.data.revenuePercentage <= 70
+        && validShareOnUpdate()
+        && validCreatorName()
         && validStyle()
         && isAllowedSource();
 
       // Usage counter: any signed-in user may bump usageCount by exactly 1 on a
       // published template, but only in the same batch that creates their usage log
-      // document templates/{id}/usage/{uid}_{projectId}. A log can only be created once,
-      // so each project counts at most once.
+      // templates/{id}/usage/{uid}. A log can only be created once per user, so each
+      // user counts at most once, however many projects they start.
       allow update: if isAuth()
         && resource.data.isPublished == true
         && resource.data.creatorId != request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount', 'lastUsageProjectId'])
         && request.resource.data.usageCount == resource.data.usageCount + 1
-        && request.resource.data.lastUsageProjectId is string
-        && !exists(/databases/$(database)/documents/templates/$(templateId)/usage/$(request.auth.uid + '_' + request.resource.data.lastUsageProjectId))
-        && existsAfter(/databases/$(database)/documents/templates/$(templateId)/usage/$(request.auth.uid + '_' + request.resource.data.lastUsageProjectId));
+        && !exists(/databases/$(database)/documents/templates/$(templateId)/usage/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/templates/$(templateId)/usage/$(request.auth.uid));
 
       // A published template must be unpublished before it can be deleted.
       allow delete: if isAuth()
@@ -119,19 +133,24 @@ service cloud.firestore {
 
       // ----- Usage logs -----
       match /usage/{usageId} {
-        // Readable by the template creator and by the user who produced the log
-        allow read: if isAuth()
+        // Readable by the template creator and by the user who produced the log. A user may
+        // also check whether their own log exists yet (get on a missing usage/{uid}).
+        allow get: if isAuth()
+          && ((resource == null && usageId == request.auth.uid)
+            || (resource != null && (resource.data.creatorId == request.auth.uid || resource.data.userId == request.auth.uid)));
+        allow list: if isAuth()
           && (resource.data.creatorId == request.auth.uid || resource.data.userId == request.auth.uid);
 
         allow create: if isAuth()
+          && usageId == request.auth.uid
           && request.resource.data.userId == request.auth.uid
           && request.resource.data.templateId == templateId
           && request.resource.data.creatorId == get(/databases/$(database)/documents/templates/$(templateId)).data.creatorId
           && get(/databases/$(database)/documents/templates/$(templateId)).data.isPublished == true
           && request.resource.data.creatorId != request.auth.uid
-          && usageId == request.auth.uid + '_' + usageId.split('_')[1]
-          && getAfter(/databases/$(database)/documents/userProjects/$(usageId.split('_')[1])).data.userId == request.auth.uid
-          && getAfter(/databases/$(database)/documents/userProjects/$(usageId.split('_')[1])).data.templateId == templateId;
+          && request.resource.data.projectId is string
+          && getAfter(/databases/$(database)/documents/userProjects/$(request.resource.data.projectId)).data.userId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/userProjects/$(request.resource.data.projectId)).data.templateId == templateId;
 
         allow update, delete: if false;
       }
@@ -148,7 +167,10 @@ service cloud.firestore {
           && request.resource.data.status == 'pending'
           && request.resource.data.creatorId == get(/databases/$(database)/documents/templates/$(templateId)).data.creatorId
           && request.resource.data.creatorId != request.auth.uid
-          && get(/databases/$(database)/documents/templates/$(templateId)).data.isPublished == true;
+          && get(/databases/$(database)/documents/templates/$(templateId)).data.isPublished == true
+          && request.resource.data.title is string && request.resource.data.title.size() <= 100
+          && request.resource.data.description is string && request.resource.data.description.size() <= 1000
+          && request.resource.data.get('changes', '') is string && request.resource.data.get('changes', '').size() <= 2000;
 
         // Only the creator can approve or reject, and only status/resolvedAt change.
         allow update: if isAuth()
