@@ -1,5 +1,8 @@
 'use client'
 
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+
 interface ChapterCardProps {
   chapter: {
     id: string
@@ -13,10 +16,9 @@ interface ChapterCardProps {
   onRemove: () => void
   onMove?: (direction: -1 | 1) => void
   canRemove: boolean
+  /** id of formatting help text for the textarea */
+  describedBy?: string
 }
-
-const iconButton =
-  'rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-30'
 
 export default function ChapterCard({
   chapter,
@@ -27,15 +29,25 @@ export default function ChapterCard({
   onRemove,
   onMove,
   canRemove,
+  describedBy,
 }: ChapterCardProps) {
   const position = index !== undefined ? index + 1 : undefined
   const label = position ? `chapter ${position}` : 'chapter'
   const words = chapter.content.trim() ? chapter.content.trim().split(/\s+/).length : 0
 
   return (
-    <div className="group overflow-hidden rounded-xl border border-border bg-card p-5 transition-all hover:border-accent/50" data-testid="chapter-card">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        {position && <span className="text-xs font-semibold tabular-nums text-muted-foreground">{String(position).padStart(2, '0')}</span>}
+    <section
+      id={`chapter-${chapter.id}`}
+      aria-label={position ? `Chapter ${position}` : 'Chapter'}
+      className="group scroll-mt-4 rounded-lg border border-border bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-ring/50 focus-within:shadow-md"
+      data-testid="chapter-card"
+    >
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
+        {position && (
+          <span aria-hidden="true" className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-surface-sunken px-1.5 text-xs font-semibold tabular-nums text-muted-foreground">
+            {String(position).padStart(2, '0')}
+          </span>
+        )}
         <input
           type="text"
           value={chapter.title}
@@ -43,28 +55,22 @@ export default function ChapterCard({
           placeholder="Chapter title"
           aria-label={position ? `Chapter ${position} title` : 'Chapter title'}
           maxLength={200}
-          className="min-w-0 flex-1 rounded bg-transparent text-base font-semibold text-foreground placeholder-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className="min-h-11 min-w-0 flex-1 rounded-md bg-transparent px-2 font-serif text-lg font-semibold text-foreground placeholder:text-muted-foreground focus-visible:bg-surface-sunken/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         />
         {onMove && total !== undefined && index !== undefined && (
           <>
-            <button type="button" onClick={() => onMove(-1)} disabled={index === 0} className={iconButton} aria-label={`Move ${label} up`} title="Move up">
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-              </svg>
-            </button>
-            <button type="button" onClick={() => onMove(1)} disabled={index === total - 1} className={iconButton} aria-label={`Move ${label} down`} title="Move down">
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-              </svg>
-            </button>
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => onMove(-1)} disabled={index === 0} aria-label={`Move ${label} up`} title="Move up">
+              <ChevronUp aria-hidden="true" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => onMove(1)} disabled={index === total - 1} aria-label={`Move ${label} down`} title="Move down">
+              <ChevronDown aria-hidden="true" />
+            </Button>
           </>
         )}
         {canRemove && (
-          <button type="button" onClick={onRemove} className={`${iconButton} hover:text-destructive`} title="Remove chapter" aria-label={`Remove ${label}`}>
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <Button type="button" variant="ghost-danger" size="icon-sm" onClick={onRemove} title="Remove chapter" aria-label={`Remove ${label}`}>
+            <X aria-hidden="true" />
+          </Button>
         )}
       </div>
 
@@ -73,9 +79,12 @@ export default function ChapterCard({
         onChange={(e) => onContentChange(e.target.value)}
         placeholder="Write your chapter content here..."
         aria-label={position ? `Chapter ${position} content` : 'Chapter content'}
-        className="h-56 w-full resize-y rounded bg-transparent text-sm leading-relaxed text-foreground placeholder-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        aria-describedby={describedBy}
+        className="block min-h-[14rem] w-full resize-y bg-transparent px-4 py-4 font-serif text-[1.0625rem] leading-8 text-foreground placeholder:text-muted-foreground focus-visible:outline-none sm:px-5"
       />
-      <p className="mt-2 text-[11px] text-muted-foreground">{words} {words === 1 ? 'word' : 'words'}</p>
-    </div>
+      <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground sm:px-5">
+        {words.toLocaleString()} {words === 1 ? 'word' : 'words'}
+      </p>
+    </section>
   )
 }
